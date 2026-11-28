@@ -49,8 +49,11 @@ const detail = ref<Api.ReportDetail | null>(null)
 const failed = ref(false)
 const reply = ref('')
 const sending = ref(false)
+const reopening = ref(false)
 const replyFailed = ref<string | null>(null)
 const working = ref(false)
+const subscribing = ref(false)
+const subscribeFailed = ref(false)
 
 const isAdmin = computed(() => user.isAdmin)
 
@@ -83,6 +86,13 @@ watch(
 const timer = setInterval(() => void load(), 60_000)
 onBeforeUnmount(() => clearInterval(timer))
 
+const isClosed = computed(() => {
+  const status = detail.value?.report.status
+  return status !== undefined && !Api.OPEN_REPORT_STATUSES.includes(status)
+})
+
+const busy = computed(() => sending.value || reopening.value)
+
 const send = async () => {
   if (!reply.value.trim()) return
   sending.value = true
@@ -95,6 +105,55 @@ const send = async () => {
     replyFailed.value = error instanceof Error ? error.message : t('reports.replyFailed')
   } finally {
     sending.value = false
+  }
+}
+
+/* The reply goes with the move in one request, so the log reads in the order it
+ * happened and a reopen cannot land without the reply that explains it. */
+const reopen = async () => {
+  reopening.value = true
+  replyFailed.value = null
+  try {
+    detail.value = await Api.reopenReport(number.value, reply.value.trim() || undefined)
+    reply.value = ''
+    void reports.refresh()
+  } catch (error) {
+    replyFailed.value = error instanceof Error ? error.message : t('reports.reopenFailed')
+  } finally {
+    reopening.value = false
+  }
+}
+
+/* On something closed, reopening is what the box is for: a reply to a closed
+ * report is almost always "this is still happening", and one that leaves it
+ * closed is a reply nobody is waiting on. Saying so without reopening stays
+ * available beside it -- "thanks, it is fixed" is a real thing to say -- and
+ * with nothing typed the button reopens on its own. */
+const submit = () => (isClosed.value ? reopen() : send())
+
+const submitLabel = computed(() => {
+  if (sending.value) return t('reports.sending')
+  if (reopening.value) return t('reports.reopening')
+  if (!isClosed.value) return t('reports.send')
+  return reply.value.trim() ? t('reports.replyAndReopen') : t('reports.reopen')
+})
+
+/* Off by default, and on only because somebody said so here: the unread badge
+ * is what everybody gets without agreeing to anything, and a tracker that mails
+ * people because they used it is one they stop filing things in.
+ *
+ * The switch is written against what the server answers rather than what was
+ * clicked, so a request that failed leaves the switch where it really is. */
+const setSubscribed = async (wanted: boolean) => {
+  if (!detail.value) return
+  subscribing.value = true
+  subscribeFailed.value = false
+  try {
+    detail.value.report.subscribed = await Api.subscribeToReport(number.value, wanted)
+  } catch {
+    subscribeFailed.value = true
+  } finally {
+    subscribing.value = false
   }
 }
 
@@ -232,19 +291,28 @@ const stepsSince = computed(() => {
             </ol>
           </section>
 
-          <form class="reply box" @submit.prevent="send">
+          <form class="reply box" @submit.prevent="submit">
             <label for="reply">{{ $t('reports.reply') }}</label>
             <ReportComposer
               id="reply"
               v-model="reply"
               :rows="4"
-              :disabled="sending"
+              :disabled="busy"
               :placeholder="$t('reports.replyPlaceholder')"
             />
             <p v-if="replyFailed" class="error">{{ replyFailed }}</p>
             <div class="buttons">
-              <button type="submit" :disabled="sending || !reply.trim()">
-                {{ sending ? $t('reports.sending') : $t('reports.send') }}
+              <button
+                v-if="isClosed"
+                class="quiet"
+                type="button"
+                :disabled="busy || !reply.trim()"
+                @click="send"
+              >
+                {{ $t('reports.sendWithoutReopening') }}
+              </button>
+              <button type="submit" :disabled="busy || (!isClosed && !reply.trim())">
+                {{ submitLabel }}
               </button>
             </div>
           </form>
@@ -279,6 +347,23 @@ const stepsSince = computed(() => {
                 target="_blank"
               >{{ $t('reports.game.export') }}</a>
             </div>
+          </section>
+
+          <!-- Beside the thread rather than under it: it is a standing choice
+               about the report, not a thing you do once while reading. -->
+          <section class="notify box">
+            <h2>{{ $t('reports.notify.title') }}</h2>
+            <label class="check">
+              <input
+                type="checkbox"
+                :checked="detail.report.subscribed"
+                :disabled="subscribing"
+                @change="setSubscribed(($event.target as HTMLInputElement).checked)"
+              />
+              {{ $t('reports.notify.label') }}
+            </label>
+            <p class="hint">{{ $t('reports.notify.help') }}</p>
+            <p v-if="subscribeFailed" class="error">{{ $t('reports.notify.failed') }}</p>
           </section>
 
           <section v-if="isAdmin" class="admin box">
@@ -702,6 +787,8 @@ h2 {
 
 .reply .buttons {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   justify-content: flex-end;
 }
 
@@ -718,6 +805,32 @@ h2 {
 .reply button:disabled {
   cursor: default;
   opacity: 0.5;
+}
+
+/* Neutral beside the green one: the pair is one choice with a recommended
+   half, and two coloured buttons is two. */
+.reply button.quiet {
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 0 0 1px transparent;
+  font-weight: 500;
+}
+
+.reply button.quiet:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45);
+}
+
+.notify .check {
+  align-items: center;
+  color: var(--title);
+  display: flex;
+  gap: 8px;
+}
+
+.notify .hint {
+  color: var(--title);
+  font-size: 0.8em;
+  margin: 6px 0 0;
+  opacity: 0.75;
 }
 
 .error {

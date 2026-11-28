@@ -18,6 +18,12 @@ The communication log is one stream of 'ReportEvent's -- replies and column
 moves together, oldest first -- so a report reads as a conversation. Status
 moves are written by the code that performs them, never reconstructed.
 
+Everything that writes to that log also offers to mail it: 'notifySubscribers'
+goes out beside the write, to the accounts that turned email on for that one
+report and to nobody else. It is off until somebody asks -- a tracker that
+starts mailing people because they used it is a tracker they stop filing things
+in -- so following a report still gets only the unread badge.
+
 @\/api\/v1\/admin\/...@ is gated on the admin flag by 'Foundation.isAuthorized',
 so the admin handlers here do not check it again. They do still need to know
 *who* the admin is, for the log.
@@ -29,8 +35,10 @@ module Base.Api.Handler.Reports (
   getApiV1SimilarReportsR,
   getApiV1ReportR,
   postApiV1ReportCommentsR,
+  postApiV1ReportReopenR,
   postApiV1ReportImagesR,
   postApiV1ReportSeenR,
+  putApiV1ReportSubscriptionR,
   getApiV1AdminReportsR,
   putApiV1AdminReportR,
   deleteApiV1AdminReportR,
@@ -42,6 +50,7 @@ module Base.Api.Handler.Reports (
 import Api.Arkham.Export (generateScenarioExport)
 import Api.BugUpload (uploadBugExport)
 import Api.ImageUpload (defaultAssetHost, maxImageBytes, storeImage)
+import Base.Mail (sendPlainTextEmail)
 import Data.Aeson qualified as Aeson
 import Data.ByteString.Lazy qualified as BSL
 import Data.Char (isAlphaNum)
@@ -52,7 +61,7 @@ import Data.UUID qualified as UUID
 import Database.Esqueleto.Experimental hiding (isNothing)
 import Database.Persist qualified as P
 import GHC.Records (HasField (..))
-import Import hiding (exists, on, update, (=.), (==.), (>=.), (||.))
+import Import hiding (exists, on, update, (!=.), (=.), (==.), (>=.), (||.))
 import Json hiding (Success)
 import Network.HTTP.Types (status429)
 import UnliftIO.Exception qualified as UnliftIO
@@ -93,6 +102,42 @@ reportStatuses =
 -- | The statuses that mean the report is still live work.
 openStatuses :: [Text]
 openStatuses = ["new", "todo", "in-progress", "ready-for-deploy", "pending-deploy", "blocked"]
+
+{- | A status as a sentence says it, for the subject line of an email.
+
+Mirrors @reports.status.*@ in the frontend's locale, because a column is called
+the same thing wherever somebody is told about it. A status this does not know
+is written out as it is stored rather than guessed at -- an unknown column is a
+column somebody added today, and the slug is readable enough to carry a subject
+line until the pair of them are updated together.
+-}
+statusLabel :: Text -> Text
+statusLabel = \case
+  "new" -> "Filed"
+  "todo" -> "To do"
+  "in-progress" -> "In progress"
+  "blocked" -> "Blocked"
+  "ready-for-deploy" -> "Ready to deploy"
+  "pending-deploy" -> "Deploying"
+  "done" -> "Done"
+  "declined" -> "Not planned"
+  "duplicate" -> "Duplicate"
+  other -> other
+
+{- | Where a report is read. Hash-routed, as the frontend is, and absolute,
+because this only ever goes into an email.
+-}
+reportUrl :: Int -> Text
+reportUrl number = "https://arkhamhorror.app/#/reports/" <> tshow number
+
+{- | Where a report lands when it is reopened.
+
+The untriaged column, rather than the one it was closed out of: that column was
+a judgement about work that has since been finished or turned down, and a report
+that has come back has to be looked at again before it means anything.
+-}
+reopenStatus :: Text
+reopenStatus = "new"
 
 eventComment, eventStatus :: Text
 eventComment = "comment"
@@ -171,6 +216,10 @@ data ReportRow = ReportRow
   -}
   , reportRowFollowing :: Bool
   -- ^ They filed it or replied to it, so changes to it are addressed to them.
+  , reportRowSubscribed :: Bool
+  {- ^ They asked to be emailed about it. Independent of @following@: following
+  is something that happened, and this is something they chose.
+  -}
   , reportRowGame :: Maybe GameRef
   , reportRowCreatedAt :: UTCTime
   , reportRowUpdatedAt :: UTCTime
@@ -626,19 +675,11 @@ postApiV1ReportCommentsR :: Int -> Handler ReportDetail
 postApiV1ReportCommentsR number = do
   userId <- getRequestUserId
   viewer <- getViewer
-  Entity reportId _ <- requireReport viewer number
+  entity@(Entity reportId report) <- requireReport viewer number
   post <- requireCheckJsonBody
   body <- checkedText "A reply needs something in it" maxCommentLength (commentPostBody post)
   now <- liftIO getCurrentTime
-  recent <-
-    runDB
-      $ P.count
-        [ ReportEventUserId P.==. Just userId
-        , ReportEventKind P.==. eventComment
-        , ReportEventCreatedAt P.>. addUTCTime (negate nominalDay) now
-        ]
-  when (recent >= dailyCommentLimit)
-    $ sendResponseStatus status429 ("That is a lot of replies for one day. Try again tomorrow." :: Text)
+  checkCommentRate userId now
   runDB do
     P.insert_
       ReportEvent
@@ -652,6 +693,104 @@ postApiV1ReportCommentsR number = do
         }
     P.update reportId [ReportUpdatedAt P.=. now]
   markSeen userId reportId now
+  notifySubscribers
+    viewer
+    entity
+    ("New reply on report #" <> tshow number)
+    [ viewer.name <> " replied to #" <> tshow number <> " \"" <> reportTitle report <> "\":"
+    , ""
+    , body
+    ]
+  entity' <- runDB $ get404 reportId
+  detail viewer (Entity reportId entity')
+
+newtype ReopenPost = ReopenPost {reopenPostBody :: Maybe Text}
+
+instance FromJSON ReopenPost where
+  parseJSON = withObject "ReopenPost" \o -> ReopenPost <$> o .:? "body"
+
+{- | Reopen a closed report, with the reply that says why.
+
+Anyone signed in may, for the reason anyone signed in may reply: "this is still
+happening" is something said about a report that was closed, and whoever still
+has the bug is usually not whoever filed it. What bounds it is that there is
+nothing to reopen until somebody closes it, and the move goes into the log under
+the name of whoever made it, like every other move.
+
+The reply and the move are one request, so the conversation reads in the order
+it happened: the reply is what the move is an answer to, and a client sending
+two requests could land them either way round or only the first. The reply is
+otherwise the same reply as 'postApiV1ReportCommentsR' -- same ceiling, same
+daily cap -- and optional, because "this is still broken" is sometimes the whole
+of what there is to say.
+
+A report that was a duplicate stops being one. The reporter saying it is not the
+same thing as the other one is most of why this endpoint exists, and keeping the
+link would leave the page calling an open report a duplicate of something.
+-}
+postApiV1ReportReopenR :: Int -> Handler ReportDetail
+postApiV1ReportReopenR number = do
+  userId <- getRequestUserId
+  viewer <- getViewer
+  entity@(Entity reportId report) <- requireReport viewer number
+  when (reportStatus report `elem` openStatuses)
+    $ invalidArgs ["Report #" <> tshow number <> " is already open"]
+  post <- requireCheckJsonBody
+  now <- liftIO getCurrentTime
+  comment <- case T.strip <$> reopenPostBody post of
+    Just typed | not (T.null typed) -> do
+      checkCommentRate userId now
+      Just <$> checkedText "A reply needs something in it" maxCommentLength typed
+    _ -> pure Nothing
+  {- A hair after the reply: the log orders on the timestamp alone, and a move
+  written in the same instant as the reply explaining it could read either way
+  round. -}
+  let movedAt = addUTCTime 0.001 now
+  runDB do
+    for_ comment \body ->
+      P.insert_
+        ReportEvent
+          { reportEventReportId = reportId
+          , reportEventUserId = Just userId
+          , reportEventAuthorName = Nothing
+          , reportEventKind = eventComment
+          , reportEventBody = Just body
+          , reportEventStatus = Nothing
+          , reportEventCreatedAt = now
+          }
+    P.insert_
+      ReportEvent
+        { reportEventReportId = reportId
+        , reportEventUserId = Just userId
+        , reportEventAuthorName = Nothing
+        , reportEventKind = eventStatus
+        , reportEventBody = Nothing
+        , reportEventStatus = Just reopenStatus
+        , reportEventCreatedAt = movedAt
+        }
+    P.update
+      reportId
+      [ ReportStatus P.=. reopenStatus
+      , ReportDuplicateOfId P.=. Nothing
+      , -- To the top of the column it has come back to, as a move by hand does.
+        ReportPosition P.=. 0
+      , ReportUpdatedAt P.=. movedAt
+      ]
+  markSeen userId reportId movedAt
+  {- One mail for the pair of them: a reopen is one thing that happened, and
+  the reply is the reason it did. -}
+  notifySubscribers
+    viewer
+    entity
+    ("Report #" <> tshow number <> " was reopened")
+    ( case comment of
+        Nothing -> [viewer.name <> " reopened #" <> tshow number <> " \"" <> reportTitle report <> "\"."]
+        Just body ->
+          [ viewer.name <> " reopened #" <> tshow number <> " \"" <> reportTitle report <> "\", and said:"
+          , ""
+          , body
+          ]
+    )
   entity' <- runDB $ get404 reportId
   detail viewer (Entity reportId entity')
 
@@ -708,6 +847,45 @@ postApiV1ReportSeenR number = do
   now <- liftIO getCurrentTime
   markSeen userId reportId now
   pure $ Aeson.object ["seen" Aeson..= True]
+
+newtype SubscriptionPut = SubscriptionPut {subscriptionPutSubscribed :: Bool}
+
+instance FromJSON SubscriptionPut where
+  parseJSON = withObject "SubscriptionPut" \o -> SubscriptionPut <$> o .: "subscribed"
+
+{- | Ask to be emailed when a report changes, or stop.
+
+Off until somebody asks, including on a report they filed themselves. A tracker
+that starts mailing people because they used it is a tracker people learn to
+file nothing in; the unread badge is what everybody gets without agreeing to
+anything.
+
+Per report rather than an account-wide preference, because that is the unit
+somebody actually cares about: the bug that is stopping their campaign is worth
+an email, and the forty others they have replied to are not.
+
+Carries the whole state rather than toggling, so the same request sent twice
+leaves the same answer -- a flaky connection on a switch should not be able to
+land it upside down.
+-}
+putApiV1ReportSubscriptionR :: Int -> Handler Aeson.Value
+putApiV1ReportSubscriptionR number = do
+  viewer <- getViewer
+  Entity reportId _ <- requireReport viewer number
+  wanted <- subscriptionPutSubscribed <$> requireCheckJsonBody
+  now <- liftIO getCurrentTime
+  runDB
+    $ void
+    $ P.upsertBy
+      (UniqueReportView reportId viewer.userId)
+      ReportView
+        { reportViewReportId = reportId
+        , reportViewUserId = viewer.userId
+        , reportViewViewedAt = now
+        , reportViewSubscribed = wanted
+        }
+      [ReportViewSubscribed P.=. wanted]
+  pure $ Aeson.object ["subscribed" Aeson..= wanted]
 
 -- * The board
 
@@ -770,13 +948,15 @@ instance FromJSON ReportPut where
 {- | Move a card, or change what it is.
 
 A status change writes an event, so the reporter watches it happen in the same
-stream as the replies; nothing else here does, because nothing else is addressed
-to them. A card moved into a column goes to the top of it, which is where the
-thing just decided about belongs.
+stream as the replies, and mails whoever asked to be told; nothing else here
+does either, because nothing else is addressed to them. A card moved into a
+column goes to the top of it, which is where the thing just decided about
+belongs.
 -}
 putApiV1AdminReportR :: ReportId -> Handler ReportRow
 putApiV1AdminReportR reportId = do
-  adminId <- getRequestUserId
+  viewer <- getViewer
+  let adminId = viewer.userId
   report <- runDB $ get404 reportId
   edit <- requireCheckJsonBody
   status <- traverse checkedStatus (reportPutStatus edit)
@@ -814,8 +994,27 @@ putApiV1AdminReportR reportId = do
           }
     P.updateGet reportId ((ReportUpdatedAt P.=. now) : changes)
   markSeen adminId reportId now
-  viewer <- getViewer
+  {- The report as it now is, not as it was: the same request may have hidden
+  it, and who may be told depends on that. -}
+  for_ moved $ notifyMoved viewer (Entity reportId updated)
   single viewer (Entity reportId updated)
+
+{- | Tell the report's subscribers it has moved.
+
+The one piece of news the tracker makes on its own: a reply is somebody writing
+to them, and a column is the answer to the thing they filed.
+-}
+notifyMoved :: Viewer -> Entity Report -> Text -> Handler ()
+notifyMoved viewer entity@(Entity _ report) status =
+  notifySubscribers
+    viewer
+    entity
+    ("Report #" <> tshow number <> " is now " <> label)
+    [ viewer.name <> " moved #" <> tshow number <> " \"" <> reportTitle report <> "\" to " <> label <> "."
+    ]
+ where
+  number = reportNumber report
+  label = statusLabel status
 
 data OrderPut = OrderPut
   { orderPutStatus :: Text
@@ -839,7 +1038,8 @@ column is not news for the person who filed it.
 -}
 putApiV1AdminReportsOrderR :: Handler Aeson.Value
 putApiV1AdminReportsOrderR = do
-  adminId <- getRequestUserId
+  viewer <- getViewer
+  let adminId = viewer.userId
   order <- requireCheckJsonBody
   status <- checkedStatus (orderPutStatus order)
   now <- liftIO getCurrentTime
@@ -847,13 +1047,13 @@ putApiV1AdminReportsOrderR = do
   moved <- runDB do
     known <-
       Map.fromList
-        . map (\(Entity k r) -> (k, reportStatus r))
+        . map (\(Entity k r) -> (k, r))
         <$> P.selectList [ReportId P.<-. ids] []
     catMaybes <$> forM (zip [1 :: Int ..] ids) \(index, reportId) ->
       case Map.lookup reportId known of
         Nothing -> pure Nothing
-        Just was -> do
-          let changed = was /= status
+        Just previous -> do
+          let changed = reportStatus previous /= status
           when changed do
             P.insert_
               ReportEvent
@@ -868,9 +1068,10 @@ putApiV1AdminReportsOrderR = do
           P.update reportId
             $ (ReportPosition P.=. fromIntegral index)
             : [u | changed, u <- [ReportStatus P.=. status, ReportUpdatedAt P.=. now]]
-          pure $ reportId <$ guard changed
+          pure $ Entity reportId previous <$ guard changed
   -- Same reason as above: a move is not news for whoever made it.
-  for_ moved \reportId -> markSeen adminId reportId now
+  for_ moved \(Entity reportId _) -> markSeen adminId reportId now
+  for_ moved \entity -> notifyMoved viewer entity status
   pure $ Aeson.object ["ordered" Aeson..= length ids, "moved" Aeson..= length moved]
 
 {- | Delete a report outright.
@@ -1118,6 +1319,8 @@ is unread, and whether the export link comes along.
 data Viewer = Viewer
   { viewerUserId :: UserId
   , viewerAdmin :: Bool
+  , viewerName :: Text
+  -- ^ What an email calls them when it says who replied or who moved the card.
   }
 
 instance HasField "admin" Viewer Bool where
@@ -1126,11 +1329,14 @@ instance HasField "admin" Viewer Bool where
 instance HasField "userId" Viewer UserId where
   getField = viewerUserId
 
+instance HasField "name" Viewer Text where
+  getField = viewerName
+
 getViewer :: Handler Viewer
 getViewer = do
   userId <- getRequestUserId
   user <- runDB $ P.get userId
-  pure $ Viewer userId (maybe False userAdmin user)
+  pure $ Viewer userId (maybe False userAdmin user) (maybe "Someone" userUsername user)
 
 {- | A report by its public number.
 
@@ -1259,9 +1465,12 @@ decorate viewer entities = do
           where_ $ e.reportId `in_` valList ids &&. e.kind ==. val eventComment
           groupBy e.reportId
           pure (e.reportId, countRows @Int)
+    {- The whole row rather than its timestamp: a viewer's state on a report is
+    when they last looked AND whether they want it mailed to them, and both are
+    read off the same row. -}
     views <-
       Map.fromList
-        . map (\(Entity _ v) -> (reportViewReportId v, reportViewViewedAt v))
+        . map (\(Entity _ v) -> (reportViewReportId v, v))
         <$> P.selectList
           [ReportViewUserId P.==. viewer.userId, ReportViewReportId P.<-. ids]
           []
@@ -1290,6 +1499,7 @@ decorate viewer entities = do
   pure
     [ let report = entityVal entity
           reportId = entityKey entity
+          mine = Map.lookup reportId views
           following =
             reportAuthorId report == Just viewer.userId || reportId `elem` followed
        in ReportRow
@@ -1307,8 +1517,10 @@ decorate viewer entities = do
             , reportRowDuplicateOf = (`Map.lookup` duplicates) =<< reportDuplicateOfId report
             , reportRowComments = fromMaybe 0 (Map.lookup reportId counts)
             , reportRowUnread =
-                following && maybe True (< reportUpdatedAt report) (Map.lookup reportId views)
+                following
+                  && maybe True ((< reportUpdatedAt report) . reportViewViewedAt) mine
             , reportRowFollowing = following
+            , reportRowSubscribed = maybe False reportViewSubscribed mine
             , reportRowGame = gameOf viewer steps report
             , reportRowCreatedAt = reportCreatedAt report
             , reportRowUpdatedAt = reportUpdatedAt report
@@ -1349,8 +1561,78 @@ markSeen userId reportId now =
         { reportViewReportId = reportId
         , reportViewUserId = userId
         , reportViewViewedAt = now
+        , -- Seeing a report is not asking to be mailed about it.
+          reportViewSubscribed = False
         }
       [ReportViewViewedAt P.=. now]
+
+{- | Email everyone who asked to be told, about something that has just happened.
+
+Not whoever did it: they were there. Subscription is the whole of the audience
+-- following a report gets the unread badge and nothing else -- so this sends to
+nobody at all until somebody has turned it on, which is the default.
+
+A hidden report only reaches the people who can still read it. A mail about a
+report that answers the reader with a 404 is worse than no mail, and 'hidden' is
+what the tracker does with whatever a public surface attracts.
+
+Sent after the write and never able to undo it: 'sendPlainTextEmail' swallows
+its own failures, because a reply that is in the log is in the log whether or
+not somebody's mail host was reachable.
+-}
+notifySubscribers :: Viewer -> Entity Report -> Text -> [Text] -> Handler ()
+notifySubscribers viewer (Entity reportId report) subject body = do
+  recipients <- runDB $ select do
+    (v :& u) <-
+      from
+        $ table @ReportView
+        `innerJoin` table @User
+          `on` (\(v :& u) -> v.userId ==. u.id)
+    where_
+      $ v.reportId
+      ==. val reportId
+      &&. v.subscribed
+      &&. v.userId
+        !=. val viewer.userId
+    pure (u.id, u.email, u.admin)
+  let
+    canRead userId admin =
+      not (reportHidden report) || admin || reportAuthorId report == Just userId
+    addresses =
+      [ email
+      | (Value userId, Value email, Value admin) <- recipients
+      , canRead userId admin
+      ]
+  unless (null addresses) do
+    token <- getsYesod $ appMailtrapApiToken . appSettings
+    for_ addresses \address ->
+      sendPlainTextEmail token address subject "Report Update" (body <> signature)
+ where
+  signature =
+    [ ""
+    , reportUrl (reportNumber report)
+    , ""
+    , "You are getting this because you asked for email updates on this report."
+    , "The same page turns them off again."
+    ]
+
+{- | Turn away a reply from an account that has written its day's worth.
+
+Counted over replies rather than over requests, so the one a reopen carries
+counts as what it is: the cap is on how much one account can write into other
+people's reports in a day.
+-}
+checkCommentRate :: UserId -> UTCTime -> Handler ()
+checkCommentRate userId now = do
+  recent <-
+    runDB
+      $ P.count
+        [ ReportEventUserId P.==. Just userId
+        , ReportEventKind P.==. eventComment
+        , ReportEventCreatedAt P.>. addUTCTime (negate nominalDay) now
+        ]
+  when (recent >= dailyCommentLimit)
+    $ sendResponseStatus status429 ("That is a lot of replies for one day. Try again tomorrow." :: Text)
 
 checkedKind :: Text -> Handler Text
 checkedKind raw = do

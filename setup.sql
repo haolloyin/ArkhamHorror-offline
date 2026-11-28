@@ -752,7 +752,8 @@ CREATE TABLE public.report_views (
     id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
     report_id uuid NOT NULL,
     user_id bigint NOT NULL,
-    viewed_at timestamp with time zone DEFAULT now() NOT NULL
+    viewed_at timestamp with time zone DEFAULT now() NOT NULL,
+    subscribed boolean DEFAULT false NOT NULL
 );
 
 --
@@ -1436,6 +1437,12 @@ CREATE INDEX idx_arkham_published_card_sets_updated ON public.arkham_published_c
 CREATE INDEX idx_report_events_report ON public.report_events USING btree (report_id, created_at);
 
 --
+-- Name: idx_report_views_subscribed; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_report_views_subscribed ON public.report_views USING btree (report_id) WHERE subscribed;
+
+--
 -- Name: idx_report_views_user; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1875,3 +1882,4 @@ INSERT INTO public.arkham_schema_migrations (name) VALUES ('add_primary_key_to_a
 INSERT INTO public.arkham_schema_migrations (name) VALUES ('add_login_tracking_to_users') ON CONFLICT DO NOTHING;
 INSERT INTO public.arkham_schema_migrations (name) VALUES ('add_category_to_notifications') ON CONFLICT DO NOTHING;
 INSERT INTO public.arkham_schema_migrations (name) VALUES ('create_reports') ON CONFLICT DO NOTHING;
+INSERT INTO public.arkham_schema_migrations (name) VALUES ('add_subscriptions_to_report_views') ON CONFLICT DO NOTHING;

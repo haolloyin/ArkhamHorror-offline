@@ -211,6 +211,10 @@ export interface Report {
    * you follow, which is one you filed or replied to. */
   unread: boolean
   following: boolean
+  /* You asked for this one by email. Nothing to do with `following`: following
+   * is something that happened to you, this is something you chose, and it is
+   * off until you choose it. */
+  subscribed: boolean
   game: ReportGame | null
   createdAt: string
   updatedAt: string
@@ -299,6 +303,15 @@ export const commentOnReport = async (number: number, body: string): Promise<Rep
   return data
 }
 
+/* Put a closed one back on the board, with the reply that says why when there
+ * is one. Anyone signed in may, for the reason anyone may reply: whoever still
+ * has the bug is usually not whoever filed it. One request rather than a reply
+ * and a move, so the log reads in the order it happened. */
+export const reopenReport = async (number: number, body?: string): Promise<ReportDetail> => {
+  const { data } = await api.post(`reports/${number}/reopen`, { body: body ?? null })
+  return data
+}
+
 /* An image for a report or a reply. Uploaded on its own and referred to by
  * address: what comes back is a URL, and putting it in the text is what
  * attaches it. See `@/reportImages` for how it is drawn again. */
@@ -314,6 +327,18 @@ export const uploadReportImage = async (
     headers: { 'Content-Type': undefined },
   })
   return data
+}
+
+/* Ask to be emailed when this report changes, or stop. Per report rather than
+ * an account-wide switch: the bug stopping your campaign is worth an email and
+ * the forty you have replied to are not. Sends the whole state rather than
+ * toggling, so a retry cannot land it upside down. */
+export const subscribeToReport = async (
+  number: number,
+  subscribed: boolean,
+): Promise<boolean> => {
+  const { data } = await api.put(`reports/${number}/subscription`, { subscribed })
+  return data.subscribed
 }
 
 /* Clear the unread mark. Separate from reading the page: anyone can open a

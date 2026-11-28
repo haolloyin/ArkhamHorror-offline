@@ -15,8 +15,9 @@ tables:
 * @report_events@ is the communication log: every reply and every move between
   columns, in one stream, so the page reads as a conversation rather than a
   record with a changelog beside it.
-* @report_views@ is the last time each follower looked, which is the whole of
-  what "unread" means. A row per viewer rather than one timestamp on the report,
+* @report_views@ is each account's own state on one report: the last time they
+  looked, which is the whole of what "unread" means, and whether they want it
+  emailed to them. A row per viewer rather than one timestamp on the report,
   because a public tracker has no single reader to be behind.
 
 @number@ is the report's public name, and it continues the numbering of the
@@ -102,6 +103,10 @@ ReportView sql=report_views
   reportId ReportId OnDeleteCascade
   userId UserId OnDeleteCascade
   viewedAt UTCTime
+  subscribed Bool default=False
+  -- ^ They asked to be emailed when the report changes. Off unless somebody
+  -- said otherwise on the report's own page: a tracker that mails people who
+  -- never asked is worse than one that mails nobody.
   UniqueReportView reportId userId
   deriving Generic Show
 |]

@@ -2346,7 +2346,18 @@
     "replyFailed": "That reply could not be sent.",
     "send": "Send",
     "sending": "Sending\u2026",
+    "reopen": "Reopen",
+    "replyAndReopen": "Reply and reopen",
+    "reopening": "Reopening\u2026",
+    "sendWithoutReopening": "Send without reopening",
+    "reopenFailed": "That report could not be reopened.",
     "confirmDeleteReply": "Take this reply down?",
+    "notify": {
+      "title": "Email updates",
+      "label": "Email me when this changes",
+      "help": "Replies and status changes go to your account's email address. Off until you ask for them.",
+      "failed": "That could not be changed. Try again in a moment."
+    },
     "image": {
       "attach": "Add an image",
       "attached": "An image attached to this report",

@@ -31,7 +31,9 @@
       /#Int ApiV1ReportP:
         / ApiV1ReportR GET
         /comments ApiV1ReportCommentsR POST
+        /reopen ApiV1ReportReopenR POST
         /seen ApiV1ReportSeenR POST
+        /subscription ApiV1ReportSubscriptionR PUT
     /3ed ApiV1ThirdEditionP:
       /catalog ApiV1ThirdEditionCatalogR GET
       /tables ApiV1ThirdEditionTablesR GET POST
