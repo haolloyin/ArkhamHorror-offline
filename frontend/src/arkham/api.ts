@@ -299,6 +299,23 @@ export const commentOnReport = async (number: number, body: string): Promise<Rep
   return data
 }
 
+/* An image for a report or a reply. Uploaded on its own and referred to by
+ * address: what comes back is a URL, and putting it in the text is what
+ * attaches it. See `@/reportImages` for how it is drawn again. */
+export const uploadReportImage = async (
+  file: File | Blob,
+  filename = 'image.webp',
+): Promise<string> => {
+  const body = new FormData()
+  body.append('file', file, filename)
+  /* The client defaults to application/json; a multipart body has to carry its
+   * own boundary, which the browser only adds when the header is left unset. */
+  const { data } = await api.post('reports/images', body, {
+    headers: { 'Content-Type': undefined },
+  })
+  return data
+}
+
 /* Clear the unread mark. Separate from reading the page: anyone can open a
  * report, and only the people it is addressed to have a badge to clear. */
 export const markReportSeen = async (number: number): Promise<void> => {

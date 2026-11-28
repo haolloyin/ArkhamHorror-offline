@@ -16,6 +16,7 @@ import { useI18n } from 'vue-i18n'
 import * as Api from '@/arkham/api'
 import { useUserStore } from '@/stores/user'
 import { useReportsStore } from '@/stores/reports'
+import ReportComposer from '@/components/ReportComposer.vue'
 import ReportStatusTag from '@/components/ReportStatusTag.vue'
 import ReportText from '@/components/ReportText.vue'
 
@@ -233,7 +234,13 @@ const stepsSince = computed(() => {
 
           <form class="reply box" @submit.prevent="send">
             <label for="reply">{{ $t('reports.reply') }}</label>
-            <textarea id="reply" v-model="reply" rows="4" :placeholder="$t('reports.replyPlaceholder')"></textarea>
+            <ReportComposer
+              id="reply"
+              v-model="reply"
+              :rows="4"
+              :disabled="sending"
+              :placeholder="$t('reports.replyPlaceholder')"
+            />
             <p v-if="replyFailed" class="error">{{ replyFailed }}</p>
             <div class="buttons">
               <button type="submit" :disabled="sending || !reply.trim()">

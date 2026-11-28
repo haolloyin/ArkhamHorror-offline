@@ -2347,6 +2347,15 @@
     "send": "Send",
     "sending": "Sending\u2026",
     "confirmDeleteReply": "Take this reply down?",
+    "image": {
+      "attach": "Add an image",
+      "attached": "An image attached to this report",
+      "hint": "Drop or paste a screenshot anywhere in the box",
+      "uploading": "Uploading\u2026",
+      "failed": "That image could not be uploaded.",
+      "notAnImage": "That file is not an image.",
+      "remove": "Take this image out of the reply"
+    },
     "kind": {
       "bug": "Bug",
       "feature": "Feature request"

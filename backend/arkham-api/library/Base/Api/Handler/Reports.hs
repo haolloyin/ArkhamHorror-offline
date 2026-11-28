@@ -29,6 +29,7 @@ module Base.Api.Handler.Reports (
   getApiV1SimilarReportsR,
   getApiV1ReportR,
   postApiV1ReportCommentsR,
+  postApiV1ReportImagesR,
   postApiV1ReportSeenR,
   getApiV1AdminReportsR,
   putApiV1AdminReportR,
@@ -40,7 +41,9 @@ module Base.Api.Handler.Reports (
 
 import Api.Arkham.Export (generateScenarioExport)
 import Api.BugUpload (uploadBugExport)
+import Api.ImageUpload (defaultAssetHost, maxImageBytes, storeImage)
 import Data.Aeson qualified as Aeson
+import Data.ByteString.Lazy qualified as BSL
 import Data.Char (isAlphaNum)
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
@@ -651,6 +654,45 @@ postApiV1ReportCommentsR number = do
   markSeen userId reportId now
   entity' <- runDB $ get404 reportId
   detail viewer (Entity reportId entity')
+
+{- | Where an image attached to a report is stored, under the account that
+uploaded it.
+
+The name is a hash of the bytes, so the same screenshot pasted into two replies
+is one object, and the per-user segment keeps one account from writing over
+another's by uploading the same bytes.
+-}
+reportImagePrefix :: UserId -> Text
+reportImagePrefix userId = "img/reports/" <> toPathPiece userId <> "/"
+
+{- | Upload an image to put in a report or a reply.
+
+Nothing is attached to anything by this: it stores the bytes and answers with
+the address, which the writer puts in their text like any other link and the
+reader's page draws in place. A reply is still only the words it holds, so an
+image taken out of the text is gone from the conversation, and deleting a reply
+needs to know nothing about what it referenced.
+
+Anyone signed in may, for the reason anyone signed in may reply -- a screenshot
+is the reply that fixes bugs. What bounds it is the daily cap on replies: an
+image nobody can post is an image nobody uploads twice.
+-}
+postApiV1ReportImagesR :: Handler Text
+postApiV1ReportImagesR = do
+  userId <- getRequestUserId
+  (_, files) <- runRequestBody
+  file <- case files of
+    (_, f) : _ -> pure f
+    [] -> invalidArgs ["No image uploaded"]
+  let contentType = fileContentType file
+  unless ("image/" `T.isPrefixOf` contentType) $ invalidArgs ["Not an image"]
+  bytes <- BSL.fromStrict <$> fileSourceByteString file
+  -- The browser downscales before uploading; this is the backstop.
+  when (BSL.length bytes > maxImageBytes) $ invalidArgs ["Image is larger than 1MB"]
+  imageDir <- getsApp (appReportImageDir . appSettings)
+  assetHost <- fromMaybe defaultAssetHost <$> getsApp (appAssetHost . appSettings)
+  let localDir = fmap (\dir -> dir <> "/" <> T.unpack (toPathPiece userId)) imageDir
+  storeImage localDir assetHost (reportImagePrefix userId) contentType bytes
 
 {- | Mark a report read.
 

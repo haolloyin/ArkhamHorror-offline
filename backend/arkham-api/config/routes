@@ -27,6 +27,7 @@
       / ApiV1ReportsR GET POST
       !/mine ApiV1MyReportsR GET
       !/similar ApiV1SimilarReportsR GET
+      !/images ApiV1ReportImagesR POST
       /#Int ApiV1ReportP:
         / ApiV1ReportR GET
         /comments ApiV1ReportCommentsR POST

@@ -8,32 +8,45 @@
  *
  * No markdown. The imported GitHub bodies carry some, and it shows through as
  * the characters it is, which is the honest reading of a plain-text field.
+ *
+ * An image this site stored is the one exception, and it is still not markup:
+ * the address is matched against where uploads go, and nothing else is ever
+ * drawn in place -- see `@/reportImages`.
  */
 import { computed } from 'vue'
+import { isLink, isReportImage, REPORT_URL_PATTERN } from '@/reportImages'
 
 const props = defineProps<{ text: string }>()
 
-const URL_PATTERN = /(https?:\/\/[^\s<>"')\]]+)/g
+type Piece = { kind: 'text' | 'link' | 'image'; value: string }
 
-type Piece = { kind: 'text' | 'link'; value: string }
-
-/* The split pattern is global, so it cannot also be the test: `lastIndex` moves
- * between calls and every other piece would come back wrong. */
-const isLink = (part: string) => part.startsWith('http://') || part.startsWith('https://')
+const kindOf = (part: string): Piece['kind'] => {
+  if (isReportImage(part)) return 'image'
+  return isLink(part) ? 'link' : 'text'
+}
 
 const pieces = computed<Piece[]>(() =>
   props.text
-    .split(URL_PATTERN)
+    .split(REPORT_URL_PATTERN)
     .filter((part) => part !== '')
-    .map((part) => ({ kind: isLink(part) ? 'link' : 'text', value: part })),
+    .map((part) => ({ kind: kindOf(part), value: part })),
 )
 </script>
 
 <template>
   <div class="report-text">
     <template v-for="(piece, index) in pieces" :key="index">
+      <!-- Full size in a new tab, since a screenshot is shown here at whatever
+           width the column has and the detail is usually the point. -->
       <a
-        v-if="piece.kind === 'link'"
+        v-if="piece.kind === 'image'"
+        class="shot"
+        :href="piece.value"
+        rel="noreferrer noopener"
+        target="_blank"
+      ><img :src="piece.value" :alt="$t('reports.image.attached')" loading="lazy" /></a>
+      <a
+        v-else-if="piece.kind === 'link'"
         :href="piece.value"
         rel="noreferrer noopener"
         target="_blank"
@@ -54,5 +67,23 @@ a {
   color: var(--guardian);
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+/* A block, not a word in the sentence: an image on the text's own baseline
+   drags the line it sits on to its full height. */
+.shot {
+  display: block;
+  margin: 8px 0;
+  max-width: 100%;
+  width: fit-content;
+}
+
+.shot img {
+  border: 1px solid var(--box-border);
+  border-radius: 5px;
+  display: block;
+  max-height: 420px;
+  max-width: 100%;
+  object-fit: contain;
 }
 </style>

@@ -61,6 +61,7 @@ library
       Api.Handler.Arkham.Replay
       Api.Handler.Arkham.Undo
       Api.Handler.ThirdEdition
+      Api.ImageUpload
       Application
       Arkham.Ability
       Arkham.Ability.Builder

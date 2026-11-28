@@ -23,6 +23,11 @@ maintenance-token: "_env:MAINTENANCE_TOKEN:"
 # development build) instead of reading as "".
 custom-card-art-dir: "_env:CUSTOM_CARD_ART_DIR:null"
 
+# Where images attached to a tracker report are written. Same shape, same
+# reason: unset keeps S3, or the frontend's public directory in a development
+# build.
+report-image-dir: "_env:REPORT_IMAGE_DIR:null"
+
 # permessage-deflate on the game/event websockets. Kill switch, so a suspected
 # compression regression can be bisected in production with a restart.
 websocket-compression: "_env:ARKHAM_WS_COMPRESSION:true"
