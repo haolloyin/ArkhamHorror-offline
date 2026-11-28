@@ -365,7 +365,7 @@ const remove = async (report: Api.Report) => {
                   :to="{ name: 'Report', params: { number: slot.report.number }, query: { board: kind } }"
                 >
                   <span class="number">#{{ slot.report.number }}</span>
-                  <span class="title">{{ slot.report.title }}</span>
+                  <span class="title" :title="slot.report.title">{{ slot.report.title }}</span>
                 </RouterLink>
   
                 <div class="card-meta">
@@ -696,9 +696,17 @@ const remove = async (report: Api.Report) => {
   font-variant-numeric: tabular-nums;
 }
 
+/* Three lines and then an ellipsis. A column of cards is read by scanning it,
+   and one report with a paragraph for a title pushed the rest of them off the
+   screen; the whole title is still a hover and a click away. */
 .title {
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  display: -webkit-box;
   font-size: 0.92em;
+  line-clamp: 3;
   line-height: 1.35;
+  overflow: hidden;
   overflow-wrap: anywhere;
 }
 
