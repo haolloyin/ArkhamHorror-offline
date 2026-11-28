@@ -127,13 +127,20 @@ advanceRoad = do
         pure $ subtract 1 <$> (getLabelPosition =<< listToMaybe labels)
   push . SetLayout =<< go mStopAt =<< getLayout
  where
+  dropColumn = map (\(GridTemplateRow row) -> GridTemplateRow . T.unwords . drop 1 $ T.words row)
   go mStopAt layout = do
     case getRearLabels layout of
-      [] -> error "advanceRoad: impossible"
+      -- No road left to advance along, so there is nothing to remove.
+      [] -> pure layout
       xs@(x : _) -> do
         shouldStop <-
           orM
             [ pure $ maybe False (\stopAt -> getLabelPosition x == Just stopAt) mStopAt
+            , {- The road must never strip itself down to nothing. Normally the vehicle stops
+              the sweep long before that, but an outside effect can take every investigator
+              off the road -- Luke Robinson's Dream-Gate is a location, yet no column of the
+              road -- and with nobody on it to anchor the rear, nothing below would stop. -}
+              pure $ null (getRearLabels $ dropColumn layout)
             , selectAny $ AssetWithTrait Vehicle <> AssetAt (mapOneOf (LocationWithLabel . Label) xs)
             , selectAny $ EnemyAt (mapOneOf (LocationWithLabel . Label) xs)
             ]
@@ -141,8 +148,7 @@ advanceRoad = do
           then pure layout
           else do
             selectEach (mapOneOf (LocationWithLabel . Label) xs) removeLocation
-            go mStopAt
-              $ map (\(GridTemplateRow row) -> GridTemplateRow . T.unwords . drop 1 $ T.words row) layout
+            go mStopAt $ dropColumn layout
 
 getLeavingVehicle :: [Window] -> AssetId
 getLeavingVehicle = \case
