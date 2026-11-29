@@ -1086,6 +1086,11 @@
   },
   "home": {
     "announcements": "Announcements",
+    "community": {
+      "title": "Community",
+      "body": "Join the Discord to ask rules questions, report problems, and find other investigators to play with.",
+      "join": "Join the Discord"
+    },
     "categories": {
       "important": "Important",
       "feature": "New Feature",

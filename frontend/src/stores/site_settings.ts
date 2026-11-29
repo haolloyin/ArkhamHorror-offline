@@ -10,6 +10,12 @@ export interface SiteSettings {
    * case is a link that disappears a moment later rather than a form that
    * silently fails. */
   inviteOnly: boolean
+  /* The community Discord invite, or null where the deployment has not set one
+   * -- development and the offline package, by default. A deployment's own link
+   * rather than anything about the game, so it is configuration the server
+   * hands over and not a constant in the source. Null leaves the home page's
+   * Community panel out entirely. */
+  discordInviteUrl: string | null
 }
 
 const cdnUrl = "https://assets.arkhamhorror.app"
@@ -19,6 +25,7 @@ export const useSiteSettingsStore = defineStore("site_settings", {
   state: () => ({
     assetHost: baseUrl,
     inviteOnly: false,
+    discordInviteUrl: null,
   } as SiteSettings),
 
   getters: {
@@ -37,6 +44,7 @@ export const useSiteSettingsStore = defineStore("site_settings", {
         if (result.status === 200) {
           this.assetHost = result.data.assetHost ?? baseUrl
           this.inviteOnly = result.data.inviteOnly === true
+          this.discordInviteUrl = result.data.discordInviteUrl ?? null
           // This endpoint stays open during a maintenance window (it reads no
           // database), so it is how a cold load learns the site is down --
           // the 503 interceptor only fires on calls that were refused.
@@ -45,6 +53,7 @@ export const useSiteSettingsStore = defineStore("site_settings", {
         } else {
           this.assetHost = baseUrl
           this.inviteOnly = false
+          this.discordInviteUrl = null
           //localStorage.setItem('asset-host', baseUrl)
         }
       //}

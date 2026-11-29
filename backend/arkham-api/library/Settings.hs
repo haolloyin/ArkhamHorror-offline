@@ -91,6 +91,14 @@ data AppSettings = AppSettings
     , appMailtrapApiToken :: Token
     , appBugsnagApiKey :: Text
     , appAssetHost :: Maybe Text
+    , appDiscordInviteUrl :: Maybe Text
+    {- ^ The community Discord invite, handed to the client by
+    'Base.Api.Handler.Settings.getApiV1SiteSettingsR'. A deployment's own link
+    rather than anything about the game, so it is configuration and not a
+    constant in the source: unset -- which is the default, and what every
+    developer and the offline package get -- and the client simply leaves the
+    panel out.
+    -}
     , appCustomCardArtDir :: Maybe FilePath
     -- ^ Where to put custom card art. In development it goes in the frontend's
     -- public directory so it is served locally and never reaches the shared
@@ -217,6 +225,12 @@ instance FromJSON AppSettings where
         appMailtrapApiToken <- o .: "mailtrap-api-token"
         appBugsnagApiKey <- o .: "bugsnag-api-token"
         appAssetHost <- o .:? "asset-host"
+        mDiscordInviteUrl <- o .:? "discord-invite-url"
+        -- An unset env var arrives as "" rather than as absent, and an empty
+        -- invite is no invite.
+        let appDiscordInviteUrl = case mDiscordInviteUrl of
+                Just "" -> Nothing
+                other -> other
         mArtDir <- o .:? "custom-card-art-dir"
         let appCustomCardArtDir = case mArtDir of
                 Just "" -> Nothing

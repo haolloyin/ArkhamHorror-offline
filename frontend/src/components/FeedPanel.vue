@@ -7,7 +7,9 @@
  * component plus one line in Home.vue, and so the column reads as one piece of
  * furniture rather than a pile of unrelated boxes.
  */
-defineProps<{ title: string; icon?: string; count?: number }>()
+/* `icon` takes the array form too (`['fab', 'discord']`), so a panel can wear a
+ * brand mark rather than only the solid set. */
+defineProps<{ title: string; icon?: string | string[]; count?: number }>()
 </script>
 
 <template>

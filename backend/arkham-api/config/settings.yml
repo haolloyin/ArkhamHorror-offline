@@ -10,6 +10,12 @@ redis-conn: "_env:REDIS_CONN:"
 mailtrap-api-token: "_env:MAILTRAP_API_TOKEN:empty"
 bugsnag-api-token: "_env:BUGSNAG_API_TOKEN:empty"
 asset-host: "_env:ASSET_HOST:"
+# The community Discord invite, shown as a panel on the home page. A
+# deployment's own link, so it lives here rather than in the frontend source;
+# unset -- the default, and so the case in development and in the offline
+# package -- and the panel is simply not rendered. In production it is
+# terraform's `app_discord_invite_url`.
+discord-invite-url: "_env:DISCORD_INVITE_URL:"
 # Shared secret for the maintenance switch (POST /api/v1/maintenance). Unset --
 # the default, and so the case in development -- means the endpoint 404s, so the
 # switch simply does not exist unless a deployment configures it. In production
