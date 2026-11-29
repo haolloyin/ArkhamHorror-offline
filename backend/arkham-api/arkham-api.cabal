@@ -10049,6 +10049,7 @@ test-suite spec
       Arkham.Event.Events.SeekingAnswersSpec
       Arkham.Event.Events.ShedALightSpec
       Arkham.Event.Events.SneakAttackSpec
+      Arkham.Event.Events.StormOfSpiritsSpec
       Arkham.Event.Events.SureGamble3Spec
       Arkham.Event.Events.ThePaintedWorldSpec
       Arkham.Event.Events.ThrowTheBookAtThemSpec

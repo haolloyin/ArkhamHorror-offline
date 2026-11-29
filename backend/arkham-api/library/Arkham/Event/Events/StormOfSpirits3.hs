@@ -10,6 +10,7 @@ import Arkham.Effect.Import
 import Arkham.Event.Cards qualified as Cards
 import Arkham.Event.Import.Lifted
 import Arkham.Fight
+import Arkham.Helpers.Investigator (DamageFor (..), damageValueFor)
 import Arkham.Helpers.Modifiers hiding (skillTestModifier)
 import Arkham.Helpers.SkillTest (getSkillTestTarget)
 import Arkham.Matcher hiding (AttackDamageEffect, RevealChaosToken)
@@ -31,11 +32,14 @@ instance RunMessage StormOfSpirits3 where
       aspect iid attrs (#willpower `InsteadOf` #combat) (setTarget attrs <$> mkChooseFight sid iid attrs)
       pure e
     Successful (Action.Fight, EnemyTarget eid) iid _ target _ | isTarget attrs target -> do
-      eids <- select $ enemyAtLocationWith iid
+      -- any additional damage is dealt to the attacked enemy
+      additional <- damageValueFor 0 iid DamageForEnemy
+      others <- select $ EnemyAt (locationWithEnemy eid) <> not_ (EnemyWithId eid)
+      let eids = eid : others
       for_ eids \eid' -> do
         push
           $ if eid == eid'
-            then DealDamage (EnemyTarget eid') $ delayDamage $ attack attrs 3
+            then DealDamage (EnemyTarget eid') $ delayDamage $ attack attrs (3 + additional)
             else DealDamage (EnemyTarget eid') $ delayDamage $ isDirect $ attack attrs 3
       for_ eids $ checkDefeated attrs
       chooseExposeConcealedVia ExposedByFight iid attrs

@@ -8,6 +8,7 @@ import Arkham.DamageEffect
 import Arkham.Event.Cards qualified as Cards
 import Arkham.Event.Import.Lifted
 import Arkham.Fight
+import Arkham.Helpers.Investigator (DamageFor (..), damageValueFor)
 import Arkham.Matcher hiding (AttackDamageEffect, RevealChaosToken)
 
 newtype StormOfSpirits = StormOfSpirits EventAttrs
@@ -31,10 +32,13 @@ instance RunMessage StormOfSpirits where
       simultaneously $ selectEach (InvestigatorAt $ locationWithEnemy eid) \iid' -> assignDamage iid' attrs 1
       pure e
     Successful (Action.Fight, EnemyTarget eid) iid _ (isTarget attrs -> True) _ -> do
-      eids <- select $ enemyAtLocationWith iid
+      -- any additional damage is dealt to the attacked enemy
+      additional <- damageValueFor 0 iid DamageForEnemy
+      others <- select $ EnemyAt (locationWithEnemy eid) <> not_ (EnemyWithId eid)
+      let eids = eid : others
       simultaneously $ for_ eids \eid' -> do
-        let setAttack = if eid == eid' then id else isDirect
-        push $ DealDamage (toTarget eid') $ delayDamage $ setAttack $ attack attrs 2
+        let assignment = if eid == eid' then attack attrs (2 + additional) else isDirect (attack attrs 2)
+        push $ DealDamage (toTarget eid') $ delayDamage assignment
       simultaneously $ for_ eids (checkDefeated attrs)
       chooseExposeConcealedVia ExposedByFight iid attrs
       pure e
