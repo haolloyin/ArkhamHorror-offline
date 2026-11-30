@@ -659,7 +659,7 @@ handleAnswerPure game@Game {..} playerId = \case
     handled
       $ SetCampaignLog campaignLog'
       : map HandleOption (options settings')
-        <> [PickSupply iid s | (iid, ss) <- mapToList (supplies settings'), s <- ss]
+        <> [PickSupply iid s | (iid, ss) <- Map.toList (supplies settings'), s <- ss]
         <> [SetCampaignMeta v | Just v <- [campaignMeta settings']]
   CampaignSpecificAnswer k v -> do
     let
