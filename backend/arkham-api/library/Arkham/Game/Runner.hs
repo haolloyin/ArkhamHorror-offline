@@ -2924,7 +2924,13 @@ runGameMessage msg g = case msg of
                           Just c -> do
                             ok <- passesCriteria st.investigator Nothing st.source st.source [] c
                             pure $ if ok then Just opt else Nothing
-                    let blocked = any (\opt -> opt.kind == BlockingOptionKind) opts'
+                    {- A pre-original option is a rider on what the original option
+                    does (Lie in Wait's "+1 damage", Ice Pick 3's "+1 clue"), so it has
+                    to be settled first. Offered as a sibling it can be ordered after
+                    the original, and the lone option left behind is then dropped in
+                    silence -- which reads as the rider never having fired (#6088). -}
+                    let blocked =
+                          any (\opt -> opt.kind `elem` [BlockingOptionKind, PreOriginalOptionKind]) opts'
                     pid <- getPlayer st.investigator
                     let
                       choices =
