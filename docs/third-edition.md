@@ -23,6 +23,48 @@ falling back to localStorage. `frontend-3ed` reads the same cookie and sends
 the usual `Authorization: Token …` header. Signed-out players are sent to the
 main site to sign in.
 
+## Linking to it from the main site
+
+Off by default. `THIRD_EDITION_URL` (`third-edition-url` in `settings.yml`)
+reaches the client through `GET /api/v1/site-settings`, the way the Discord
+invite does, and draws `frontend/src/components/ThirdEditionPanel.vue` as a
+panel in the home page's right-hand feed. Unset -- development and the offline
+package, neither of which serves 3ed -- and no panel is rendered at all, so
+whether the two games know about each other is a deployment's choice rather than
+a release. In production it is terraform's `app_third_edition_url`, and setting
+it rolls the pods on its own.
+
+The panel is drawn only for a signed-in player: the two apps share accounts, so
+signing in here is what makes following the link worth anything, and a
+signed-out visitor would only land on 3ed's "sign in on the main site" screen
+and have to come back. To see it locally, start the API with
+`THIRD_EDITION_URL=http://localhost:8081` and run `frontend-3ed` on :8081.
+
+## Reports
+
+Bugs and feature requests filed from 3ed go to the shared tracker on the main
+site -- one `reports` table, one numbering, one communication log, one email
+path -- distinguished by `reports.product`, which is `lcg` for the card game
+and `3ed` here. The split is only what the two **boards** are drawn from:
+`/admin/board` and `/admin/board-3ed` are the same `AdminBoard.vue` under two
+routes, each reading `GET /api/v1/admin/reports?product=...`.
+
+Nothing about the tracker is 3ed-specific on the server. This app files with
+`product: '3ed'` (`createReport` in `frontend-3ed/src/api.ts` adds it) and
+reads `GET /api/v1/reports?product=3ed`; everything else -- the report page,
+replies, reopening, the unread mark -- is the ordinary endpoint.
+
+A 3ed report carries its table and export **in its body text**, not as a
+reference: `reports.game_id` is an `arkham_games` row and a 3e table is not
+one.
+
+Players read and answer their reports inside this app (`/#/reports` and
+`/#/reports/:number`, `views/ReportsScreen.vue` and `views/ReportScreen.vue`),
+reached from the lobby header, which badges how many have something new. They
+still appear in the main site's "my reports" panel, tagged, since that list is
+everything one account follows across both games -- but the main site's public
+`/reports` list is the card game's only.
+
 ## Tables
 
 A table is a lobby of 1–6 seats; seat *n* is the engine's `PlayerId n`. The
@@ -84,8 +126,22 @@ file, drop the two `arkham_third_edition_*` tables, then undo the small hooks:
   in `sync-images`, and `ah3e/library ah3e/dev` in `WATCH_SRC` so the watch loops
   rebuild on engine edits), `scripts/` (`generate-manifest.cjs` app list,
   `sync-and-manifest.sh`, `check-manifest.sh`, `fetch-assets.sh`)
-- `terraform/ingress.tf` (the `3ed.` domain), `.gitignore`
-  (`frontend-3ed/public/img/`)
+- `terraform/ingress.tf` (the `3ed.` domain), `terraform/app.tf` and
+  `terraform/variables.tf` (`THIRD_EDITION_URL` /
+  `app_third_edition_url`), `.gitignore` (`frontend-3ed/public/img/`)
+- the tracker split: `reports.product` (migration `add_product_to_reports`) and
+  its uses -- `reportProducts`/`defaultProduct`/`requestedProduct`/
+  `checkedProduct` in `Base/Api/Handler/Reports.hs`, the `AdminBoard3ed` route
+  and the board's product switcher, `admin.board3ed` and
+  `reports.board.products.*` in the locale, and this app's `/reports` routes,
+  views and api calls. Left in place, every report simply reads as the card
+  game's again.
+- the link out: `frontend/src/components/ThirdEditionPanel.vue`, its line and
+  `hasFeed` clause in `frontend/src/views/Home.vue`, `thirdEditionUrl` in
+  `frontend/src/stores/site_settings.ts` and in
+  `Base/Api/Handler/Settings.hs`, `appThirdEditionUrl` in `Settings.hs`,
+  `third-edition-url` in `config/settings.yml`, and `home.thirdEdition` in
+  `frontend/src/locales/en/base.json`
 
 The shared sign-in cookie (`frontend/src/authToken.ts`) is worth keeping for
 any future subdomain.

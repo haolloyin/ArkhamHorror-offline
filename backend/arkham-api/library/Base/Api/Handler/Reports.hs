@@ -103,6 +103,40 @@ reportStatuses =
 openStatuses :: [Text]
 openStatuses = ["new", "todo", "in-progress", "ready-for-deploy", "pending-deploy", "blocked"]
 
+{- | The games a report can be about: @lcg@ for the card game, @3ed@ for
+Arkham Horror third edition.
+
+The tracker is one tracker -- one table, one numbering, one communication log,
+one email path -- and this is only what the two boards are split on. A report
+is read, replied to and closed the same way whichever game it came from.
+-}
+reportProducts :: [Text]
+reportProducts = ["lcg", "3ed"]
+
+{- | What a request that says nothing about a game means.
+
+The card game is what the tracker was built for and what every row predating
+the split is, so it is also what an older client -- one that does not know
+@product@ exists -- keeps getting.
+-}
+defaultProduct :: Text
+defaultProduct = "lcg"
+
+{- | The product a list or board request is asking for.
+
+@all@ is honoured so that one query can still see the whole tracker, and
+anything unrecognised falls back to 'defaultProduct' rather than 400ing: this
+is a filter on a list, and the wrong one is better answered with the ordinary
+board than with an error page.
+-}
+requestedProduct :: Handler (Maybe Text)
+requestedProduct = do
+  asked <- lookupGetParam "product"
+  pure case asked of
+    Just "all" -> Nothing
+    Just p | p `elem` reportProducts -> Just p
+    _ -> Just defaultProduct
+
 {- | A status as a sentence says it, for the subject line of an email.
 
 Mirrors @reports.status.*@ in the frontend's locale, because a column is called
@@ -227,6 +261,9 @@ have not read" is a row you have to open to learn anything from.
 data ReportRow = ReportRow
   { reportRowId :: ReportId
   , reportRowNumber :: Int
+  , reportRowProduct :: Text
+  -- ^ Which game it is about, so a list that spans both -- "my reports" -- can
+  -- say which board a row belongs to.
   , reportRowKind :: Text
   , reportRowTitle :: Text
   , reportRowStatus :: Text
@@ -374,12 +411,14 @@ still reaches theirs by its number, which is the link they were given.
 getApiV1ReportsR :: Handler ReportsResponse
 getApiV1ReportsR = do
   viewer <- getViewer
+  product' <- requestedProduct
   kind <- lookupGetParam "kind"
   status <- lookupGetParam "status"
   query <- fmap T.strip <$> lookupGetParam "q"
   ordering <- lookupGetParam "sort"
   page <- max 1 . fromMaybe 1 . (readMaybe . T.unpack =<<) <$> lookupGetParam "page"
   let
+    productFilter r = [r.product ==. val p | p <- toList product']
     kindFilter r = case kind of
       Just k | k `elem` reportKinds -> [r.kind ==. val k]
       _ -> []
@@ -398,7 +437,7 @@ getApiV1ReportsR = do
              in [(lower_ r.title `like` fragment) ||. (lower_ r.body `like` fragment)]
       _ -> []
     visibility r = [r.hidden ==. val False | not viewer.admin]
-    conditions r = kindFilter r <> statusFilter r <> textFilter r <> visibility r
+    conditions r = productFilter r <> kindFilter r <> statusFilter r <> textFilter r <> visibility r
     sorting r = case ordering of
       Just "new" -> [desc r.createdAt]
       _ -> [desc r.updatedAt]
@@ -469,6 +508,10 @@ esqueleto to say what one fold says.
 getApiV1SimilarReportsR :: Handler [ReportRow]
 getApiV1SimilarReportsR = do
   viewer <- getViewer
+  {- Scoped to one game, because this is shown while somebody is filing: a
+  third edition reporter offered a card game bug has been asked to read
+  something that cannot be their duplicate. -}
+  product' <- requestedProduct
   typed <- fromMaybe "" <$> lookupGetParam "q"
   let terms = similarityTerms typed
   if null terms
@@ -481,6 +524,7 @@ getApiV1SimilarReportsR = do
             let fragment = (%) ++. val t ++. (%)
              in (lower_ r.title `like` fragment) ||. (lower_ r.body `like` fragment)
         where_ $ foldr (\t rest -> mentions t ||. rest) (val False) terms
+        traverse_ where_ [r.product ==. val p | p <- toList product']
         traverse_ where_ [r.hidden ==. val False | not viewer.admin]
         orderBy [desc r.updatedAt]
         limit (fromIntegral candidateLimit)
@@ -601,6 +645,11 @@ getApiV1ReportR number = do
 
 data ReportPost = ReportPost
   { reportPostKind :: Text
+  , reportPostProduct :: Text
+  {- ^ Which game it is about. Sent by the client that is filing -- third
+  edition's own tracker sends @3ed@ -- and absent from anything older, which
+  is the card game.
+  -}
   , reportPostTitle :: Text
   , reportPostBody :: Text
   , reportPostBlocking :: Bool
@@ -616,6 +665,9 @@ instance FromJSON ReportPost where
     ReportPost
       <$> o
       .: "kind"
+      <*> o
+      .:? "product"
+      .!= defaultProduct
       <*> o
       .: "title"
       <*> o
@@ -643,6 +695,7 @@ postApiV1ReportsR = do
   userId <- getRequestUserId
   post <- requireCheckJsonBody
   kind <- checkedKind (reportPostKind post)
+  product' <- checkedProduct (reportPostProduct post)
   title <- checkedText "A report needs a title" maxTitleLength (reportPostTitle post)
   body <- checkedText "A report needs a description" maxBodyLength (reportPostBody post)
   now <- liftIO getCurrentTime
@@ -670,6 +723,7 @@ postApiV1ReportsR = do
       report =
         Report
           { reportNumber = maybe 1 (+ 1) (unValue =<< listToMaybe highest)
+          , reportProduct = product'
           , reportKind = kind
           , reportTitle = title
           , reportBody = body
@@ -949,12 +1003,20 @@ what is left.
 getApiV1AdminReportsR :: Handler BoardResponse
 getApiV1AdminReportsR = do
   viewer <- getViewer
+  product' <- requestedProduct
   now <- liftIO getCurrentTime
-  let archivedBefore = addUTCTime (negate boardArchiveAfter) now
+  let
+    archivedBefore = addUTCTime (negate boardArchiveAfter) now
+    {- One board shows one game's reports. `closedOnBoard` is a limit per
+    board, so it has to be applied after this rather than to the two games
+    together -- otherwise third edition's archive is whatever is left once the
+    card game has filled the quota. -}
+    ofProduct r = [r.product ==. val p | p <- toList product']
   rows <- runDB do
     open <- select do
       r <- from $ table @Report
       where_ $ r.status `in_` valList openStatuses
+      traverse_ where_ (ofProduct r)
       orderBy [asc r.position, desc r.createdAt]
       pure r
     closed <- select do
@@ -962,6 +1024,7 @@ getApiV1AdminReportsR = do
       where_
         $ not_ (r.status `in_` valList openStatuses)
         &&. r.updatedAt >=. val archivedBefore
+      traverse_ where_ (ofProduct r)
       orderBy [asc r.position, desc r.updatedAt]
       limit (fromIntegral closedOnBoard)
       pure r
@@ -1297,6 +1360,8 @@ postApiV1AdminReportsImportR = do
       report =
         Report
           { reportNumber = issueImportNumber issue
+          , -- The GitHub issues this imports all predate third edition.
+            reportProduct = defaultProduct
           , reportKind = importedKind issue
           , reportTitle = T.take maxTitleLength (issueImportTitle issue)
           , reportBody = T.take maxBodyLength (importedBody issue)
@@ -1615,6 +1680,7 @@ decorate viewer entities = do
        in ReportRow
             { reportRowId = reportId
             , reportRowNumber = reportNumber report
+            , reportRowProduct = reportProduct report
             , reportRowKind = reportKind report
             , reportRowTitle = reportTitle report
             , reportRowStatus = reportStatus report
@@ -1751,6 +1817,19 @@ checkedKind raw = do
   unless (kind `elem` reportKinds)
     $ invalidArgs ["Unknown kind: " <> kind <> ". Use one of " <> T.intercalate ", " reportKinds]
   pure kind
+
+{- | The game a filing says it is about.
+
+Unlike 'requestedProduct', which filters a list and can fall back, this one
+400s: a report filed under a game that does not exist would land on no board
+and be found by nobody.
+-}
+checkedProduct :: Text -> Handler Text
+checkedProduct raw = do
+  let product' = T.toLower (T.strip raw)
+  unless (product' `elem` reportProducts)
+    $ invalidArgs ["Unknown product: " <> product' <> ". Use one of " <> T.intercalate ", " reportProducts]
+  pure product'
 
 checkedStatus :: Text -> Handler Text
 checkedStatus raw = do

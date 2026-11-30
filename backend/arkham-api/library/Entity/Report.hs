@@ -11,7 +11,7 @@ not need an account anywhere else and can be answered where they filed. Three
 tables:
 
 * @reports@ is the report itself -- the opening post, who filed it, what kind of
-  thing it is, and where it sits on the board.
+  thing it is, which game it is about, and where it sits on the board.
 * @report_events@ is the communication log: every reply and every move between
   columns, in one stream, so the page reads as a conversation rather than a
   record with a changelog beside it.
@@ -48,6 +48,12 @@ mkEntity
 Report sql=reports
   Id UUID default=uuid_generate_v4()
   number Int
+  product Text default='lcg'
+  -- ^ Which game it is about: @lcg@ for the card game, @3ed@ for third
+  -- edition. The tracker itself is shared -- one numbering, one communication
+  -- log, one email path -- and this is only what the two boards are split on.
+  -- Text for the same reason 'reportKind' is: checked at the handler boundary,
+  -- never a row that will not decode.
   kind Text
   title Text
   body Text

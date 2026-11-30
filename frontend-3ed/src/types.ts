@@ -251,3 +251,73 @@ export interface Game {
   // ally cards lying facedown on the board, each with the space it lies in
   bystanders?: [CardId, string][] | null
 }
+
+/* ------------------------------------------------------------- tracker ---
+
+   Bugs and feature requests. The tracker itself lives on the main site and is
+   shared with the card game -- one table, one numbering, one communication log
+   -- and third edition's reports are the ones filed with `product: '3ed'`.
+   They have a board of their own there, and this app reads and writes them
+   through the ordinary /api/v1/reports endpoints rather than any 3e-specific
+   ones. */
+
+export type ReportKind = 'bug' | 'feature'
+
+export type ReportStatus =
+  | 'new'
+  | 'todo'
+  | 'in-progress'
+  | 'ready-for-deploy'
+  | 'pending-deploy'
+  | 'blocked'
+  | 'done'
+  | 'declined'
+  | 'duplicate'
+
+export interface Report {
+  id: string
+  number: number
+  product: 'lcg' | '3ed'
+  kind: ReportKind
+  title: string
+  status: ReportStatus
+  // the account's name, or null where there is none left to show
+  author: string | null
+  authorAccount: boolean
+  blocking: boolean
+  hidden: boolean
+  duplicateOf: number | null
+  comments: number
+  // something has happened since you last looked; only ever true on one you follow
+  unread: boolean
+  following: boolean
+  subscribed: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+// one entry of the conversation: a reply (`comment`) or a move between columns
+export interface ReportLogEntry {
+  id: string
+  kind: 'comment' | 'status'
+  author: string | null
+  authorAccount: boolean
+  // written by whoever is fixing it, so it can read as an answer rather than a remark
+  admin: boolean
+  body: string | null
+  status: ReportStatus | null
+  createdAt: string
+}
+
+export interface ReportDetail {
+  report: Report
+  body: string
+  log: ReportLogEntry[]
+}
+
+export interface ReportsPage {
+  reports: Report[]
+  total: number
+  page: number
+  pageSize: number
+}

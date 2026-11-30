@@ -16,6 +16,12 @@ export interface SiteSettings {
    * hands over and not a constant in the source. Null leaves the home page's
    * Community panel out entirely. */
   discordInviteUrl: string | null
+  /* Where the third edition app is served, or null on a deployment that does
+   * not serve it -- development and the offline package, by default. Its own
+   * setting rather than a constant here so that whether the two games link to
+   * each other is a deployment's choice; null leaves the home page's Third
+   * Edition panel out entirely. */
+  thirdEditionUrl: string | null
 }
 
 const cdnUrl = "https://assets.arkhamhorror.app"
@@ -26,6 +32,7 @@ export const useSiteSettingsStore = defineStore("site_settings", {
     assetHost: baseUrl,
     inviteOnly: false,
     discordInviteUrl: null,
+    thirdEditionUrl: null,
   } as SiteSettings),
 
   getters: {
@@ -45,6 +52,7 @@ export const useSiteSettingsStore = defineStore("site_settings", {
           this.assetHost = result.data.assetHost ?? baseUrl
           this.inviteOnly = result.data.inviteOnly === true
           this.discordInviteUrl = result.data.discordInviteUrl ?? null
+          this.thirdEditionUrl = result.data.thirdEditionUrl ?? null
           // This endpoint stays open during a maintenance window (it reads no
           // database), so it is how a cold load learns the site is down --
           // the 503 interceptor only fires on calls that were refused.
@@ -54,6 +62,7 @@ export const useSiteSettingsStore = defineStore("site_settings", {
           this.assetHost = baseUrl
           this.inviteOnly = false
           this.discordInviteUrl = null
+          this.thirdEditionUrl = null
           //localStorage.setItem('asset-host', baseUrl)
         }
       //}

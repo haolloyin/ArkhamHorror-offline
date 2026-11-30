@@ -164,6 +164,12 @@ export const deleteNotification = async (id: number): Promise<void> => {
 
 export type ReportKind = 'bug' | 'feature'
 
+/* Which game a report is about. The tracker is shared -- one numbering, one
+ * conversation, one set of endpoints -- and this is only what the two boards
+ * are split on. Absent from an older client's filing, which the server reads
+ * as the card game. */
+export type ReportProduct = 'lcg' | '3ed'
+
 /* The six open columns and the three endings. Mirrors `reportStatuses` on the
  * server; a status this does not know still renders, as its own raw name. */
 export type ReportStatus =
@@ -198,6 +204,9 @@ export type AwaitingResponse = 'waiting' | 'answered'
 export interface Report {
   id: string
   number: number
+  /* Which game it is about, so a list that spans both -- your own reports --
+   * can say which board a row belongs to. */
+  product: ReportProduct
   kind: ReportKind
   title: string
   status: ReportStatus
@@ -257,6 +266,9 @@ export interface ReportsPage {
 
 export interface ReportFilters {
   kind?: ReportKind
+  /* Which game's reports, or `all` for the whole tracker. Omitted means the
+   * card game, which is what the server defaults to. */
+  product?: ReportProduct | 'all'
   /* A single column, `open` (the default), `closed`, or `all`. */
   status?: ReportStatus | 'open' | 'closed' | 'all'
   q?: string
@@ -281,8 +293,8 @@ export const fetchMyReports = async (): Promise<Report[]> => {
  * panel on the filing form. Ranked on the server by how many of the typed
  * words each report uses, and closed ones are included: "fixed already" is an
  * answer, and it is not on the open list. */
-export const fetchSimilarReports = async (q: string): Promise<Report[]> => {
-  const { data } = await api.get('reports/similar', { params: { q } })
+export const fetchSimilarReports = async (q: string, product?: ReportProduct): Promise<Report[]> => {
+  const { data } = await api.get('reports/similar', { params: { q, product } })
   return data
 }
 
@@ -296,6 +308,8 @@ export const fetchReport = async (number: number): Promise<ReportDetail> => {
  * is a call that can fail on its own. Only a game you have a seat at. */
 export const createReport = async (report: {
   kind: ReportKind
+  /* Which board it lands on. Omitted is the card game. */
+  product?: ReportProduct
   title: string
   body: string
   blocking?: boolean
@@ -366,8 +380,11 @@ export interface ReportBoard {
   openStatuses: ReportStatus[]
 }
 
-export const fetchReportBoard = async (): Promise<ReportBoard> => {
-  const { data } = await api.get('admin/reports')
+/* One board is one game's reports: `closedOnBoard` is a per-board limit, so
+ * the two cannot be read in one call and split here without third edition's
+ * archive being whatever the card game left over. */
+export const fetchReportBoard = async (product: ReportProduct = 'lcg'): Promise<ReportBoard> => {
+  const { data } = await api.get('admin/reports', { params: { product } })
   return data
 }
 

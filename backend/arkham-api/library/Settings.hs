@@ -99,6 +99,17 @@ data AppSettings = AppSettings
     developer and the offline package get -- and the client simply leaves the
     panel out.
     -}
+    , appThirdEditionUrl :: Maybe Text
+    {- ^ Where the third edition app is served (e.g.
+    @https://3ed.arkhamhorror.app@), handed to the client by
+    'Base.Api.Handler.Settings.getApiV1SiteSettingsR' and shown to signed-in
+    players as a panel on the home page. A deployment setting for the same
+    reason as 'appDiscordInviteUrl': unset -- the default, and what every
+    developer and the offline package get, neither of which serves 3ed -- and
+    the client leaves the panel out. The two games share accounts (one
+    @arkham-token@ cookie on the parent domain, one user table), so the link
+    needs nothing but the origin.
+    -}
     , appCustomCardArtDir :: Maybe FilePath
     -- ^ Where to put custom card art. In development it goes in the frontend's
     -- public directory so it is served locally and never reaches the shared
@@ -229,6 +240,11 @@ instance FromJSON AppSettings where
         -- An unset env var arrives as "" rather than as absent, and an empty
         -- invite is no invite.
         let appDiscordInviteUrl = case mDiscordInviteUrl of
+                Just "" -> Nothing
+                other -> other
+        mThirdEditionUrl <- o .:? "third-edition-url"
+        -- As above: an unset env var arrives as "", and no origin is no link.
+        let appThirdEditionUrl = case mThirdEditionUrl of
                 Just "" -> Nothing
                 other -> other
         mArtDir <- o .:? "custom-card-art-dir"

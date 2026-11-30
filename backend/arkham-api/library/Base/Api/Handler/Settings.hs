@@ -39,15 +39,21 @@ data SiteSettings = SiteSettings
   Nothing where a deployment has not set one, in which case the client leaves
   the panel out.
   -}
+  , thirdEditionUrl :: Maybe Text
+  {- ^ Where the third edition app is served ('Settings.appThirdEditionUrl'), or
+  Nothing on a deployment that does not serve it -- development and the offline
+  package -- in which case the client leaves that panel out too.
+  -}
   }
 
 instance ToJSON SiteSettings where
-  toJSON SiteSettings {assetHost, maintenance, inviteOnly, discordInviteUrl} =
+  toJSON SiteSettings {assetHost, maintenance, inviteOnly, discordInviteUrl, thirdEditionUrl} =
     object
       [ "assetHost" .= assetHost
       , "maintenance" .= maintenance
       , "inviteOnly" .= inviteOnly
       , "discordInviteUrl" .= discordInviteUrl
+      , "thirdEditionUrl" .= thirdEditionUrl
       ]
 
 {- | Allowed through 'Foundation.maintenanceMiddleware', and so the one thing
@@ -61,6 +67,7 @@ getApiV1SiteSettingsR = do
   maintenance <- isJust <$> (getsApp appMaintenance >>= readTVarIO)
   inviteOnly <- getsApp (appInviteOnly . appSettings)
   discordInviteUrl <- getsApp (appDiscordInviteUrl . appSettings)
+  thirdEditionUrl <- getsApp (appThirdEditionUrl . appSettings)
   pure SiteSettings {..}
 
 putApiV1SettingsR :: Handler CurrentUser

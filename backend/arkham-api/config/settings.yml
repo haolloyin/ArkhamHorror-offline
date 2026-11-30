@@ -16,6 +16,14 @@ asset-host: "_env:ASSET_HOST:"
 # package -- and the panel is simply not rendered. In production it is
 # terraform's `app_discord_invite_url`.
 discord-invite-url: "_env:DISCORD_INVITE_URL:"
+# Where the Arkham Horror third edition app is served, shown as a panel on the
+# home page to signed-in players. Its own deployment setting rather than a
+# constant in the source, so that whether the two games know about each other is
+# a tfvars line and not a release: unset -- the default, and so the case in
+# development and in the offline package, neither of which serves 3ed -- and the
+# panel is simply not rendered. In production it is terraform's
+# `app_third_edition_url`.
+third-edition-url: "_env:THIRD_EDITION_URL:"
 # Shared secret for the maintenance switch (POST /api/v1/maintenance). Unset --
 # the default, and so the case in development -- means the endpoint 404s, so the
 # switch simply does not exist unless a deployment configures it. In production

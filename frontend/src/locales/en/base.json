@@ -1107,7 +1107,11 @@
     "noFinishedGames": "No finished games.",
     "noGamesForOutcome": "No finished games with that outcome.",
     "watchGames": "Watch",
-    "watchGamesAvailable": "{count} live game open to spectators | {count} live games open to spectators"
+    "watchGamesAvailable": "{count} live game open to spectators | {count} live games open to spectators",
+    "thirdEdition": {
+      "title": "Third Edition",
+      "visit": "Play Third Edition"
+    }
   },
   "watch": {
     "title": "Games to Watch",
@@ -1175,6 +1179,7 @@
     "toggleSidebar": "Toggle sidebar",
     "dashboard": "Dashboard",
     "board": "Board",
+    "board3ed": "3e Board",
     "rooms": "Rooms",
     "archives": "Archives",
     "users": "Users",
@@ -2425,10 +2430,19 @@
       "delete": "Delete this report",
       "confirmDelete": "Delete report #{number} outright? Declining it keeps the answer where the reporter can read it."
     },
+    "product": {
+      "lcg": "Card Game",
+      "3ed": "3e"
+    },
     "board": {
       "title": "Board",
       "bugs": "Bugs",
       "features": "Features",
+      "products": {
+        "label": "Which game's board",
+        "lcg": "Card Game",
+        "3ed": "Third Edition"
+      },
       "cardMenu": "What to do with this report",
       "scrollLeft": "Earlier columns",
       "scrollRight": "Later columns",

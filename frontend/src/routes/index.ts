@@ -114,6 +114,21 @@ export default [
         component: () => import('@/views/AdminBoard.vue'),
         meta: { requiresAuth: true, requiresAdmin: true, title: "Arkham Horror: Board" },
       },
+      {
+        // Third edition's board. The same component reading the same endpoint:
+        // the tracker is one tracker, and `product` is the only thing that
+        // differs. A second path rather than a control on the page, so that
+        // each board is an address you can link to and reload onto.
+        path: 'board-3ed/:kind?',
+        name: 'AdminBoard3ed',
+        component: () => import('@/views/AdminBoard.vue'),
+        meta: {
+          requiresAuth: true,
+          requiresAdmin: true,
+          product: '3ed',
+          title: "Arkham Horror: Third Edition Board",
+        },
+      },
     ],
   },
   {

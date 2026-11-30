@@ -34,9 +34,15 @@ const fromBoard = computed(() => {
   return kind === 'bug' || kind === 'feature' ? kind : null
 })
 
+/* Which board to go back to. Read off the report rather than carried in the
+ * link, because the report already knows which game it is about and a second
+ * query parameter saying the same thing is one that can disagree with it. */
 const backTo = computed<RouteLocationRaw>(() =>
   fromBoard.value
-    ? { name: 'AdminBoard', params: { kind: fromBoard.value } }
+    ? {
+        name: detail.value?.report.product === '3ed' ? 'AdminBoard3ed' : 'AdminBoard',
+        params: { kind: fromBoard.value },
+      }
     : { name: 'Reports' },
 )
 

@@ -23,6 +23,7 @@ const sections = [
   { key: 'notifications', path: '/admin/notifications', label: 'admin.notifications', icon: 'bullhorn' },
   { key: 'submissions', path: '/admin/submissions', label: 'admin.submissions', icon: 'clipboard-check' },
   { key: 'board', path: '/admin/board', label: 'admin.board', icon: 'table-columns' },
+  { key: 'board3ed', path: '/admin/board-3ed', label: 'admin.board3ed', icon: 'dice-d20' },
   { key: 'users', path: '/admin/users', label: 'admin.users', icon: 'user-gear' },
 ] as const
 
@@ -33,6 +34,7 @@ const byRouteName: Record<string, string> = {
   AdminNotifications: 'notifications',
   AdminSubmissions: 'submissions',
   AdminBoard: 'board',
+  AdminBoard3ed: 'board3ed',
   AdminUsers: 'users',
 }
 

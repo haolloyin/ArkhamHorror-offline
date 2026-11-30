@@ -780,6 +780,7 @@ CREATE TABLE public.reports (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     awaiting_response_at timestamp with time zone,
+    product text DEFAULT 'lcg'::text NOT NULL,
     CONSTRAINT valid_report_kind CHECK ((kind = ANY (ARRAY['bug'::text, 'feature'::text])))
 );
 
@@ -1468,6 +1469,12 @@ CREATE INDEX idx_reports_awaiting_response ON public.reports USING btree (awaiti
 CREATE INDEX idx_reports_game ON public.reports USING btree (game_id);
 
 --
+-- Name: idx_reports_product_status; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_reports_product_status ON public.reports USING btree (product, status);
+
+--
 -- Name: idx_reports_status; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1891,3 +1898,4 @@ INSERT INTO public.arkham_schema_migrations (name) VALUES ('add_category_to_noti
 INSERT INTO public.arkham_schema_migrations (name) VALUES ('create_reports') ON CONFLICT DO NOTHING;
 INSERT INTO public.arkham_schema_migrations (name) VALUES ('add_subscriptions_to_report_views') ON CONFLICT DO NOTHING;
 INSERT INTO public.arkham_schema_migrations (name) VALUES ('add_awaiting_response_to_reports') ON CONFLICT DO NOTHING;
+INSERT INTO public.arkham_schema_migrations (name) VALUES ('add_product_to_reports') ON CONFLICT DO NOTHING;
