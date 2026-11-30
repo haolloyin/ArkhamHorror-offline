@@ -63,11 +63,15 @@ const difficulty = computed<Difficulty>(() => {
   return 'Easy'
 })
 
+/* The Dream-Eaters sub-campaign names, from `gameRow` rather than from the
+ * campaign's own scope: a row is drawn in a list (your games, the watch list,
+ * admin), and a list never opens a campaign, so `theDreamEaters.*` is not
+ * loaded there and rendered as the raw key. See locales/campaigns.ts. */
 const currentHeading = computed(() => {
   if (campaign.value?.currentCampaignMode) {
     return campaign.value?.currentCampaignMode === 'TheWebOfDreams'
-      ? t('theDreamEaters.label.theWebOfDreams')
-      : t('theDreamEaters.label.theDreamQuest')
+      ? t('gameRow.theWebOfDreams')
+      : t('gameRow.theDreamQuest')
   }
 
   return null
@@ -76,8 +80,8 @@ const currentHeading = computed(() => {
 const otherHeading = computed(() => {
   if (currentHeading.value) {
     return campaign.value?.currentCampaignMode === 'TheWebOfDreams'
-      ? t('theDreamEaters.label.theDreamQuest')
-      : t('theDreamEaters.label.theWebOfDreams')
+      ? t('gameRow.theDreamQuest')
+      : t('gameRow.theWebOfDreams')
   }
 
   return null

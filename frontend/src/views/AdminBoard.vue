@@ -56,6 +56,78 @@ const routeFor = (which: Api.ReportProduct) => (which === '3ed' ? 'AdminBoard3ed
  * template twice, since the button and what it acts on must agree. */
 const DEPLOYING = 'pending-deploy'
 
+// --- what order a column is in ---------------------------------------------
+
+/* The board is hand-ordered -- a drop writes every card's position -- but a
+ * hand-ordered column is only worth the hand that ordered it, and the column
+ * nobody has touched is the one that matters: the oldest report in it is the
+ * one that has been waiting longest, and it was at the bottom.
+ *
+ * So the board opens oldest first, and `manual` is what the hand-ordering
+ * became: one choice among four rather than the only one. Dragging a card
+ * switches back to it, because a drop is an order and there is nowhere else to
+ * put one.
+ *
+ * Kept per browser rather than in the address: the two boards and both tabs
+ * are already addresses, and a sort is how one person reads them, not which
+ * cards those are. The rail's link carries no query, so a sort in one would be
+ * lost on the way in every time. */
+const SORTS = ['oldest', 'newest', 'recent', 'manual'] as const
+type BoardSort = (typeof SORTS)[number]
+
+const SORT_KEY = 'arkham-board-sort'
+
+const storedSort = (): BoardSort => {
+  try {
+    const saved = localStorage.getItem(SORT_KEY)
+    if (saved && (SORTS as readonly string[]).includes(saved)) return saved as BoardSort
+  } catch {
+    /* Private windows and blocked site data both throw here; the default is a
+       perfectly good answer. */
+  }
+  return 'oldest'
+}
+
+const sort = ref<BoardSort>(storedSort())
+
+watch(sort, (value) => {
+  try {
+    localStorage.setItem(SORT_KEY, value)
+  } catch {
+    /* Remembering it is a convenience, not the feature. */
+  }
+})
+
+/* Filed, not updated: `createdAt` is when it was reported, which is what
+ * "oldest" means to whoever is working the queue. The number breaks a tie --
+ * two reports can share a timestamp, and a column that reshuffles equal cards
+ * on every poll is a column that cannot be read. */
+const filedAt = (report: Api.Report) => {
+  const at = Date.parse(report.createdAt)
+  return Number.isNaN(at) ? 0 : at
+}
+
+const changedAt = (report: Api.Report) => {
+  const at = Date.parse(report.updatedAt)
+  return Number.isNaN(at) ? filedAt(report) : at
+}
+
+const byOldest = (a: Api.Report, b: Api.Report) => filedAt(a) - filedAt(b) || a.number - b.number
+
+const inSortOrder = (cards: Api.Report[]): Api.Report[] => {
+  switch (sort.value) {
+    /* Already in it: the server sends the board by position. */
+    case 'manual':
+      return cards
+    case 'oldest':
+      return [...cards].sort(byOldest)
+    case 'newest':
+      return [...cards].sort((a, b) => byOldest(b, a))
+    case 'recent':
+      return [...cards].sort((a, b) => changedAt(b) - changedAt(a) || b.number - a.number)
+  }
+}
+
 /* `quiet` is a poll rather than an opening read: a poll that fails leaves the
  * board that is already on screen alone, because a minute-old board is a
  * better answer than an error message, and the next tick will say so if the
@@ -181,13 +253,29 @@ const dragNear = (event: DragEvent) => {
   else if (event.clientX > box.right - 70) el.scrollBy({ left: 18 })
 }
 
-watch([statuses, kind, product], async () => {
+watch([statuses, kind, product, sort], async () => {
   await nextTick()
   measure()
 })
 
+/* The window is not the only thing that resizes this. The board is mounted
+ * inside a page that is still arriving -- the section fades in, and until it
+ * has the row of columns is laid out against a box that is not yet its own --
+ * so a measurement taken once on mount can describe a board that no longer
+ * exists. Watching the element itself catches every one of those, and the
+ * `resize` listener stays for the window changing under a settled board. */
+let watchingSize: ResizeObserver | null = null
+watch(columnsEl, (el) => {
+  watchingSize?.disconnect()
+  watchingSize = null
+  if (!el || typeof ResizeObserver === 'undefined') return
+  watchingSize = new ResizeObserver(() => measure())
+  watchingSize.observe(el)
+})
+
 window.addEventListener('resize', measure)
 onBeforeUnmount(() => {
+  watchingSize?.disconnect()
   window.removeEventListener('resize', measure)
   window.removeEventListener('keydown', onKeydown)
   document.removeEventListener('visibilitychange', onVisibility)
@@ -199,7 +287,7 @@ onBeforeUnmount(() => {
  * it is hidden while dragged, not taken out of the page. A drag whose source
  * node leaves the document is a drag Chrome throws away. */
 const column = (status: string) =>
-  ofKind(kind.value).filter((report) => report.status === status)
+  inSortOrder(ofKind(kind.value).filter((report) => report.status === status))
 
 // --- dragging -------------------------------------------------------------
 
@@ -299,6 +387,8 @@ const drop = async (status: string) => {
   const groupIds = group.map((other) => other.id)
   const inGroup = new Set(groupIds)
 
+  /* Measured against the column as it is being read, whatever put it in that
+   * order. */
   const ids = column(status)
     .filter((other) => !inGroup.has(other.id))
     .map((other) => other.id)
@@ -306,23 +396,33 @@ const drop = async (status: string) => {
   ids.splice(at < 0 ? ids.length : at, 0, ...groupIds)
   endDrag()
 
+  /* A drop is an order, and there is nowhere to put one but the board's own.
+   * The sort it was read in is the order being sent, so nothing jumps: this
+   * hands that order to the board and leaves the card where it was let go. */
+  sort.value = 'manual'
+
   /* Moved on screen before the server hears about it: a card that springs back
    * to where it was for half a second reads as a drop that failed. */
   if (board.value) {
     /* The mark goes with the move, here as well as on the server: the card is
      * already in its new column on screen, and a colour that lingers until the
      * reload says the board is still waiting on a question it has moved past. */
-    const moved = group.map((other) => ({
-      ...other,
-      status: status as Api.ReportStatus,
-      awaitingResponse: null,
-    }))
-    const rest = board.value.reports.filter((other) => !inGroup.has(other.id))
-    const nextId = ids[ids.indexOf(groupIds[groupIds.length - 1]) + 1]
-    const at = nextId ? rest.findIndex((other) => other.id === nextId) : -1
-    if (at >= 0) rest.splice(at, 0, ...moved)
-    else rest.push(...moved)
-    board.value = { ...board.value, reports: rest }
+    const moved = new Map(
+      group.map((other) => [
+        other.id,
+        { ...other, status: status as Api.ReportStatus, awaitingResponse: null },
+      ]),
+    )
+    /* The destination column, laid out in exactly the order just sent, and
+     * every other card left in the order it was already in. Position is what
+     * the server is being told; until it answers, this list is what says so. */
+    const landed = new Set(ids)
+    const held = board.value.reports
+    const landedCards = ids
+      .map((id) => moved.get(id) ?? held.find((other) => other.id === id))
+      .filter((other): other is Api.Report => !!other)
+    const rest = held.filter((other) => !landed.has(other.id))
+    board.value = { ...board.value, reports: [...rest, ...landedCards] }
   }
 
   /* The cards are where they were being put, so the selection has done its
@@ -580,6 +680,17 @@ const remove = async (report: Api.Report) => {
           <span class="tally">{{ counts[tab] }}</span>
         </RouterLink>
       </nav>
+
+      <!-- Beside the finished-columns toggle: the two are the same kind of
+           thing, a way of reading the board rather than a change to it. -->
+      <label class="toggle sort">
+        <span>{{ $t('reports.board.sort.label') }}</span>
+        <select v-model="sort">
+          <option v-for="option in SORTS" :key="option" :value="option">
+            {{ $t(`reports.board.sort.${option}`) }}
+          </option>
+        </select>
+      </label>
 
       <label class="toggle">
         <input v-model="showClosed" type="checkbox" />
@@ -868,6 +979,21 @@ const remove = async (report: Api.Report) => {
   display: flex;
   font-size: 0.9em;
   gap: 6px;
+}
+
+.sort select {
+  background: var(--box-background);
+  border: 1px solid var(--box-border);
+  border-radius: 4px;
+  color: var(--text);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: inherit;
+  padding: 5px 7px;
+}
+
+.sort select:hover {
+  border-color: var(--button-1);
 }
 
 .note {

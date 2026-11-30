@@ -40,6 +40,12 @@ const byRouteName: Record<string, string> = {
 
 const selected = computed(() => byRouteName[String(route.name)] ?? 'dashboard')
 
+/* A section that is a board rather than a document: it fills the scroll area
+ * exactly and scrolls inside itself. Both boards are one, named here rather
+ * than compared against a single key, since the second board was the same page
+ * at a second address and asking for `board` alone left it without a height. */
+const fills = computed(() => selected.value === 'board' || selected.value === 'board3ed')
+
 /* Only ever used at narrow widths, where the rail is off-canvas. Closed again on
  * every navigation: the thing you opened it to reach is now on screen behind it. */
 const railOpen = ref(false)
@@ -110,7 +116,7 @@ async function navigateTo(path: string) {
         <div class="admin-scroll">
           <RouterView v-slot="{ Component }">
             <Transition name="admin-route" mode="out-in">
-              <main class="admin-content" :class="{ fills: selected === 'board' }" :key="selected">
+              <main class="admin-content" :class="{ fills }" :key="selected">
                 <Suspense>
                   <component :is="Component" />
                   <template #fallback>
