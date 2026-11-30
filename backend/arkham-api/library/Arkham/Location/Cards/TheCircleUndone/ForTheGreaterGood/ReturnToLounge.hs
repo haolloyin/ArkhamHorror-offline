@@ -18,14 +18,15 @@ instance HasAbilities ReturnToLounge where
     extendRevealed
       a
       [ mkAbility a 1 $ forced $ RevealLocation #after Anyone (be a)
-      , restricted a 2 Here $ actionAbilityWithCost (GroupClueCost (PerPlayer 1) (be a))
+      , restricted a 2 (Here <> SetAsideCardExists (cardIs Cards.relicStorage))
+          $ actionAbilityWithCost (GroupClueCost (PerPlayer 1) (be a))
       ]
 
 instance RunMessage ReturnToLounge where
   runMessage msg l@(ReturnToLounge attrs) = runQueueT $ case msg of
     UseThisAbility _ (isSource attrs -> True) 1 -> do
-      placeSetAsideLocation_ Cards.vault
-      placeSetAsideLocation_ Cards.library
+      for_ [Cards.vault, Cards.library] \loc ->
+        whenM (selectNone $ locationIs loc) $ placeSetAsideLocation_ loc
       pure l
     UseThisAbility _ (isSource attrs -> True) 2 -> do
       placeSetAsideLocation_ Cards.relicStorage
