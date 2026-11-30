@@ -21,6 +21,7 @@ module Api.Handler.Arkham.Games.Admin (
 
 import Api.Arkham.Epic (lookupGameEvent)
 import Api.Arkham.Helpers
+import Api.Arkham.Redo (hasPendingRedo)
 import Api.Arkham.RoomOps
 import Api.Handler.Arkham.Games.Shared
 import Arkham.Game
@@ -110,12 +111,14 @@ getApiV1AdminGameR gameId = do
   gameLog <- runDB $ getGameLogTail gameId gameLogTailSize
   let player = gameActivePlayerId
   mEvt <- runDB $ lookupGameEvent gameId
+  redoable <- runDB $ hasPendingRedo gameId g.step
   pure
     $ GetGameJson
       (Just player)
       g.variant
       (PublicGame gameId g.name gameLog.entries g.currentData)
       (entityKey . fst <$> mEvt)
+      redoable
 
 getApiV1AdminFindGameR :: ArkhamPlayerId -> Handler GameDetailsEntry
 getApiV1AdminFindGameR playerId = do

@@ -111,6 +111,7 @@
           /undo/phase ApiV1ArkhamGameUndoPhaseR PUT
           /undo/round ApiV1ArkhamGameUndoRoundR PUT
           /undo/step/#Int ApiV1ArkhamGameUndoStepR PUT
+          /redo ApiV1ArkhamGameRedoR PUT
           /log/before/#Int ApiV1ArkhamGameLogBeforeR GET
           /log/sections ApiV1ArkhamGameLogSectionsR GET
           /log/export ApiV1ArkhamGameLogExportR GET

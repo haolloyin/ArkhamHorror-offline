@@ -7,6 +7,7 @@ import Import hiding (on, (==.))
 
 import Api.Arkham.Epic (applyEpicDeltasLocked, lookupGameEvent, mkEpicEnv)
 import Api.Arkham.Helpers
+import Api.Arkham.Redo (discardRedo)
 import Api.Handler.Arkham.Games.Shared (
   broadcastEventChanged,
   epicSyncMessages,
@@ -100,6 +101,9 @@ putApiV1ArkhamPendingGameR gameId = do
                       arkhamGameAllowSpectators
 
                 replace gameId game'
+                -- Joining a live game advances it, so an undo's leftovers go
+                -- now; this insert would collide with one. See "Api.Arkham.Redo".
+                void $ discardRedo gameId arkhamGameStep
                 insert_
                   $ ArkhamStep
                     gameId
@@ -183,6 +187,8 @@ putApiV1ArkhamPendingGameR gameId = do
                   arkhamGameAllowSpectators
 
             replace gameId game'
+            -- As above: nothing may be inserted over an undo's leftovers.
+            void $ discardRedo gameId arkhamGameStep
             insert_
               $ ArkhamStep
                 gameId

@@ -21,6 +21,7 @@ module Api.Handler.Arkham.Games (
 
 import Api.Arkham.Epic (lookupGameEvent)
 import Api.Arkham.Helpers
+import Api.Arkham.Redo (hasPendingRedo)
 import Api.Arkham.Types.MultiplayerVariant
 import Api.Handler.Arkham.CustomCards (userCustomCards)
 import Api.Handler.Arkham.Games.Shared
@@ -106,12 +107,14 @@ getApiV1ArkhamGameR gameId = do
           WithFriends -> coerce playerId
           Solo -> gameActivePlayerId
     mEvt <- lookupGameEvent gameId
+    redoable <- hasPendingRedo gameId g.step
     pure
       $ GetGameJson
         (Just player)
         g.variant
         (PublicGame gameId g.name gameLog.entries g.currentData)
         (entityKey . fst <$> mEvt)
+        redoable
 
 {- | A page of scrollback: the rows immediately older than @before@.
 
@@ -144,12 +147,16 @@ getApiV1ArkhamGameSpectateR gameId = do
     gameLog <- getGameLogTail gameId gameLogTailSize
     let player = gameActivePlayerId
     mEvt <- lookupGameEvent gameId
+    -- A watcher sees whether the table has a redo waiting, but has no seat to
+    -- press it from; the button is the client's business, the fact is not.
+    redoable <- hasPendingRedo gameId g.step
     pure
       $ GetGameJson
         (Just player)
         g.variant
         (PublicGame gameId g.name gameLog.entries g.currentData)
         (entityKey . fst <$> mEvt)
+        redoable
 
 {- | The home page's list.
 

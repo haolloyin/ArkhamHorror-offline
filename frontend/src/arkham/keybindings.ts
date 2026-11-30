@@ -15,6 +15,7 @@ export type ShortcutAction =
   | 'takeResources'
   | 'undo'
   | 'undoChord'
+  | 'redo'
   | 'toggleDebug'
   | 'showShortcuts'
   | 'viewBonded'
@@ -65,6 +66,7 @@ const DEFAULT_BINDINGS: Record<ShortcutAction, Binding> = {
   takeResources: { key: 'r', display: ['r'] },
   undo: { key: 'u', display: ['u'] },
   undoChord: { key: 'U', display: ['U'] },
+  redo: { key: 'y', display: ['y'] },
   toggleDebug: { key: 'D', display: ['D'] },
   showShortcuts: { key: '?', display: ['?'] },
   viewBonded: { key: 'b', display: ['b'] },
@@ -91,6 +93,7 @@ const DEFAULT_BINDINGS: Record<ShortcutAction, Binding> = {
  */
 const TTS_OVERRIDES: Partial<Record<ShortcutAction, Binding>> = {
   undo: { key: 'z', ctrl: true, display: ['Ctrl', 'Z'] },
+  redo: { key: 'y', ctrl: true, display: ['Ctrl', 'Y'] },
   endTurn: { key: 'u', display: ['u'] },
   takeResources: { code: 'Numpad9', display: ['Num 9'] },
   rotateLayout: { key: 'e', display: ['e'] },

@@ -6,10 +6,12 @@ module Api.Handler.Arkham.Undo (
   putApiV1ArkhamGameUndoPhaseR,
   putApiV1ArkhamGameUndoRoundR,
   putApiV1ArkhamGameUndoStepR,
+  putApiV1ArkhamGameRedoR,
 ) where
 
 import Api.Arkham.Epic (getGameUndoFloor, lookupGameEvent, revertEpicDeltasForGameStep)
 import Api.Arkham.Helpers
+import Api.Arkham.Redo
 import Api.Arkham.Types.MultiplayerVariant
 import Api.Handler.Arkham.Archive (checkArchiveSeam, isArchiveRefusal)
 import Api.Handler.Arkham.Games.Shared (propagateShared, publishToRoom)
@@ -27,10 +29,14 @@ import Data.Aeson.KeyMap qualified as KM
 import Data.Aeson.Patch
 import Data.Text qualified as T
 import Data.Time.Clock
-import Database.Esqueleto.Experimental
+
+-- `isNothing` hidden the other way round from the operators below: this file
+-- asks about Maybes in Haskell and never about SQL NULL.
+import Database.Esqueleto.Experimental hiding (isNothing)
 import Entity.Arkham.GameRaw
 import Entity.Arkham.LogEntry
 import Entity.Arkham.Player
+import Entity.Arkham.Redo
 import Entity.Arkham.Step
 import Import hiding (delete, on, update, (!=.), (<.), (=.), (==.), (>.), (>=.))
 import Json
@@ -38,6 +44,16 @@ import Network.HTTP.Types.Status qualified as Status
 
 jsonError :: Text -> Json.Value
 jsonError msg = object ["error" .= msg]
+
+{- | What an undo leaves behind.
+
+The 'Bool' is whether a redo was recorded ("Api.Arkham.Redo"), which the
+handlers pass on to the table so the Redo button appears for everyone at it and
+not just the seat that pressed Undo. 'False' for an Epic Multiplayer group game:
+an undo there reverts shared counters in the event row, and nothing re-applies
+those going forward, so there is no sound way back.
+-}
+type UndoResult = (ArkhamGame, Maybe (ArkhamEpicEventId, SharedEventState), Bool)
 
 {- | How to answer a refused undo.
 
@@ -164,7 +180,7 @@ stepBack
   :: Bool
   -> UserId
   -> ArkhamGameId
-  -> DB (Either Json.Value (ArkhamGame, Maybe (ArkhamEpicEventId, SharedEventState)))
+  -> DB (Either Json.Value UndoResult)
 stepBack isDebug userId gameId = do
   lockGame gameId
   rawGame <- get404 (ArkhamGameRawKey gameId)
@@ -189,13 +205,17 @@ stepBack isDebug userId gameId = do
     -- act-clue advance (clues spent + acts flipped in OTHER groups have no sound
     -- local inverse). 0 = no floor (every non-epic game).
     undoFloor <- lift $ getGameUndoFloor gameId
+    {- Epic Multiplayer gets no redo: the shared-counter deltas reverted above
+    have no forward re-application, so a game whose undo touched the event row
+    can only go back. See "Api.Arkham.Redo". -}
+    let canRedo = isNothing mEvent
     {- This undo reverts step @n@ and lands on @n - 1@, whose row it requires
     below, so @n - 1@ is the lowest step it reads. A game can be archived and
     still have everything this needs -- it has been played since -- in which case
     this is an ordinary undo and says nothing. -}
     lift (checkArchiveSeam (n - 1) gameId) >>= traverse_ throwError
-    Entity stepId step <- maybeToExceptM (jsonError "Missing step") $ getBy (UniqueStep gameId n)
-    -- never delete the initial step as it can not be redone
+    Entity _ step <- maybeToExceptM (jsonError "Missing step") $ getBy (UniqueStep gameId n)
+    -- never undo the initial step as it can not be redone
     -- NOTE: actually we never want to step back if the patchOperations are empty, the first condition is therefor redundant
     when (step.step <= 0) $ throwError $ jsonErrorContents step "Can't undo the first step"
     when (undoFloor > 0 && step.step <= undoFloor)
@@ -215,8 +235,12 @@ stepBack isDebug userId gameId = do
           update \g -> do
             set g [ArkhamGameStep =. val (n - 1)]
             where_ $ g.id ==. val gameId
-          trimLogFrom gameId (n - 1)
-          deleteKey stepId
+          removed <- trimLogFrom gameId (n - 1)
+          {- The step row STAYS, and so do any above it. It carries the queue the
+          game was parked on, which is exactly what a redo has to return through;
+          whatever the player does INSTEAD of redoing clears them out
+          ('Api.Arkham.Redo.discardRedo'). -}
+          when canRedo $ recordRedo gameId (n - 1) n rawGame.currentData removed
           revertShared
         pure
           ( ArkhamGame
@@ -228,6 +252,7 @@ stepBack isDebug userId gameId = do
               rawGame.updatedAt
               rawGame.allowSpectators
           , plan
+          , canRedo
           )
       else do
         case patchValueWithRecovery rawGame.currentData (choicePatchDown $ arkhamStepChoice step) of
@@ -269,8 +294,9 @@ stepBack isDebug userId gameId = do
                   rawGame.createdAt
                   now
                   rawGame.allowSpectators
-              trimLogFrom gameId (n - 1)
-              deleteKey stepId
+              removed <- trimLogFrom gameId (n - 1)
+              -- The step row stays; see the note in the branch above.
+              when canRedo $ recordRedo gameId (n - 1) n rawGame.currentData removed
               plan <- revertShared
 
               case rawGame.multiplayerVariant of
@@ -280,7 +306,7 @@ stepBack isDebug userId gameId = do
                       { arkhamPlayerInvestigatorId = coerce (view activeInvestigatorIdL ge)
                       }
                 WithFriends -> pure ()
-              pure (arkhamGame, plan)
+              pure (arkhamGame, plan, canRedo)
 
 {- | Trim the log an undo invalidates, keeping anything a player typed.
 
@@ -293,15 +319,22 @@ Chat rows are found by decoding the payloads in the undone range rather than
 reaching into the JSONB from SQL. The range is small for every undo but the
 scenario-wide one, and a hand-written @payload ->> 'kind'@ would silently stop
 matching the day that field is renamed.
+
+Returns the rows it deleted, which is how a redo puts the log back
+("Api.Arkham.Redo"). The moved chat rows are not among them: they were not
+deleted, so there is nothing to restore -- a redo leaves them where this put
+them, which reads as slightly early rather than as missing.
 -}
-trimLogFrom :: ArkhamGameId -> Int -> DB ()
+trimLogFrom :: ArkhamGameId -> Int -> DB [ArkhamLogEntry]
 trimLogFrom gameId toStep = do
   rows <- select do
     entries <- from $ table @ArkhamLogEntry
     where_ $ entries.arkhamGameId ==. val gameId
     where_ $ entries.step >=. val toStep
-    pure (entries.id, entries.payload)
-  let spoken = [eid | (Value eid, Value (Just v)) <- rows, isChatPayload v]
+    pure entries
+  let
+    isChat = maybe False isChatPayload . arkhamLogEntryPayload
+    spoken = [eid | Entity eid row <- rows, isChat row]
   {- Not clamped at 0: an undo all the way back to step 0 would then land the
   chat ON 0 and the delete below (>= toStep) would take it after all. The
   column is a plain Int, a negative step just sorts first, and only an undo to
@@ -313,6 +346,7 @@ trimLogFrom gameId toStep = do
     entries <- from $ table @ArkhamLogEntry
     where_ $ entries.arkhamGameId ==. val gameId
     where_ $ entries.step >=. val toStep
+  pure [row | Entity _ row <- rows, not (isChat row)]
 
 isChatPayload :: Json.Value -> Bool
 isChatPayload v = case fromJSON @LogEntry v of
@@ -336,7 +370,7 @@ putApiV1ArkhamGameUndoR gameId = do
     Left err -> do
       liftIO $ print err
       sendStatusJSON (undoErrorStatus err) err
-    Right (ArkhamGame {..}, mPropagate) -> do
+    Right (ArkhamGame {..}, mPropagate, recordedRedo) -> do
       -- The surviving tail, NOT []. An empty list here is not "no change": the
       -- client replaces its log with whatever the update carries, so publishing
       -- [] blanked the whole panel until the next refresh. The multi-step
@@ -348,6 +382,9 @@ putApiV1ArkhamGameUndoR gameId = do
       when (oldPhase /= gamePhase arkhamGameCurrentData)
         $ publishToRoom gameId
         $ PhaseChanged (gamePhase arkhamGameCurrentData)
+      -- To the whole room, not just this seat: the undo moved the table, so the
+      -- way back is on offer to whoever is looking at it.
+      publishToRoom gameId $ RedoAvailable recordedRedo
       -- Epic Multiplayer: if this undo reverted shared-counter deltas (a
       -- commutative counter like countermeasures / blob health), propagate the
       -- restored shared state across the WHOLE event POST-COMMIT (outside the game
@@ -357,6 +394,110 @@ putApiV1ArkhamGameUndoR gameId = do
       -- action. The origin game already reflects the revert via its own patch, so
       -- it is skipped.
       for_ mPropagate \(eid, shared) -> propagateShared eid (Just gameId) shared
+
+{- | Take the last undo back.
+
+An undo no longer deletes what it reverted: it moves the game's cursor down,
+leaves the steps above it alone, and records the state it stepped out of
+("Api.Arkham.Redo"). This restores that state, which is why it is cheap -- there
+is no patch to fold and no engine to run, just a game row put back as it was,
+with the log rows the undo deleted re-inserted behind it.
+
+There is exactly one of these to take. The record is replaced by a second undo
+and discarded by anything that advances the game, so "redo" always means "undo
+that undo" and never walks a history forward.
+
+Three ways to be refused, all of which delete the record rather than leave it to
+be tried again:
+
+* the game is no longer on the step the record describes -- something advanced
+  it, so the state in the record is not the one this game left;
+* the step a redo lands on is gone, which means the game's history was archived
+  in the meantime ("Api.Arkham.Archive"). Landing there without it would resume
+  the game with an empty message queue;
+* the recorded JSON no longer decodes as a 'Game'.
+-}
+putApiV1ArkhamGameRedoR :: ArkhamGameId -> Handler ()
+putApiV1ArkhamGameRedoR gameId = do
+  userId <- getRequestUserId
+  eResult <- runDB do
+    lockGame gameId
+    rawGame <- get404 (ArkhamGameRawKey gameId)
+    runExceptT do
+      Entity pid arkhamPlayer <- lift $ getBy404 (UniquePlayer userId gameId)
+      Entity redoId redo <-
+        maybeToExceptM (jsonError "Nothing to redo") $ getBy (UniqueGameRedo gameId)
+      {- The step a redo lands on has to still be there: it carries the message
+      queue the game was parked on, and landing there without it would resume the
+      game with an empty one. Gone means the history was archived in the meantime
+      ("Api.Arkham.Archive"). -}
+      mStep <- lift $ getBy (UniqueStep gameId redo.toStep)
+      let
+        -- Everything that has to hold for this record to be worth applying.
+        usable :: Either Text (Game, [ArkhamLogEntry])
+        usable = do
+          {- Not where the record says it left the game: something has advanced it
+          since, so the recorded state is not this game's immediate past. -}
+          unless (redo.fromStep == arkhamGameRawStep rawGame) $ Left "Nothing to redo"
+          when (isNothing mStep) $ Left "The history this redo needs is no longer stored"
+          ge <- case fromJSON @Game redo.gameData of
+            Error e -> Left $ T.pack e
+            Success g -> Right g
+          rows <- case fromJSON @[ArkhamLogEntry] redo.logEntries of
+            Error e -> Left $ T.pack e
+            Success rows -> Right rows
+          pure (ge, rows)
+      {- A refusal takes the record with it. Every one of them says the recorded
+      state is not the way back any more, and a record that cannot be applied is
+      only there to be mistaken for one that can. -}
+      (ge, logRows) <- case usable of
+        Left msg -> do
+          lift $ deleteKey redoId
+          throwError $ jsonError msg
+        Right ok -> pure ok
+      now <- liftIO getCurrentTime
+      lift do
+        {- The recorded JSON, not @toJSON ge@: this is the value the game had, so
+        storing it verbatim is what stops a redo drifting from what was undone.
+        The seed comes back with it, which is right -- an undo reseeds so a draw
+        cannot be retried, and putting the draw back is not retrying it. -}
+        replace (ArkhamGameRawKey gameId)
+          $ ArkhamGameRaw
+            rawGame.name
+            redo.gameData
+            redo.toStep
+            rawGame.multiplayerVariant
+            rawGame.createdAt
+            now
+            rawGame.allowSpectators
+        -- The rows the undo deleted, back under the steps they were written for.
+        insertMany_ logRows
+        deleteKey redoId
+        case rawGame.multiplayerVariant of
+          Solo ->
+            replace pid
+              $ arkhamPlayer
+                { arkhamPlayerInvestigatorId = coerce (view activeInvestigatorIdL ge)
+                }
+          WithFriends -> pure ()
+        gameLog <- gameLogToLogEntries <$> getGameLogTail gameId gameLogTailSize
+        {- The phase as it was, read out of the raw JSON. The other handlers parse
+        the whole game again to get this; here the pre-redo value is already in
+        hand, and parsing 380KB to compare one field is not worth a second read. -}
+        let oldPhase = case rawGame.currentData of
+              Object o -> KM.lookup "gamePhase" o
+              _ -> Nothing
+        pure (rawGame.name, ge, gameLog, oldPhase /= Just (toJSON (gamePhase ge)))
+
+  case eResult of
+    Left err -> do
+      liftIO $ print err
+      sendStatusJSON (undoErrorStatus err) err
+    Right (name, ge, gameLog, phaseChanged) -> do
+      publishToRoom gameId $ GameUpdate $ PublicGame gameId name gameLog ge
+      when phaseChanged $ publishToRoom gameId $ PhaseChanged (gamePhase ge)
+      -- Spent. There is one redo, and this was it.
+      publishToRoom gameId $ RedoAvailable False
 
 putApiV1ArkhamGameUndoScenarioR :: ArkhamGameId -> Handler ()
 putApiV1ArkhamGameUndoScenarioR =
@@ -404,10 +545,7 @@ replaces the row with an updated `updatedAt`, and rebroadcasts the
 truncated game log.
 -}
 multiStepUndoHandler
-  :: ( UserId
-       -> ArkhamGameId
-       -> DB (Either Json.Value (ArkhamGame, Maybe (ArkhamEpicEventId, SharedEventState)))
-     )
+  :: (UserId -> ArkhamGameId -> DB (Either Json.Value UndoResult))
   -> ArkhamGameId
   -> Handler ()
 multiStepUndoHandler runStepBack gameId = do
@@ -417,7 +555,7 @@ multiStepUndoHandler runStepBack gameId = do
   oldPhase <- runDB $ gamePhase . arkhamGameCurrentData <$> get404 gameId
   eResult <- runDB do
     runExceptT do
-      (agame, mPropagate) <- ExceptT $ runStepBack userId gameId
+      (agame, mPropagate, recordedRedo) <- ExceptT $ runStepBack userId gameId
       lift do
         gameLog <-
           reverse . map (toLogRow . entityVal) <$> select do
@@ -448,19 +586,20 @@ multiStepUndoHandler runStepBack gameId = do
                 agame.allowSpectators
 
         replace gameId g
-        pure (g, gameLog, mPropagate)
+        pure (g, gameLog, mPropagate, recordedRedo)
 
   case eResult of
     Left err -> do
       liftIO $ print err
       sendStatusJSON (undoErrorStatus err) err
-    Right (ArkhamGame {..}, gameLog, mPropagate) -> do
+    Right (ArkhamGame {..}, gameLog, mPropagate, recordedRedo) -> do
       publishToRoom gameId
         $ GameUpdate
         $ PublicGame gameId arkhamGameName gameLog arkhamGameCurrentData
       when (oldPhase /= gamePhase arkhamGameCurrentData)
         $ publishToRoom gameId
         $ PhaseChanged (gamePhase arkhamGameCurrentData)
+      publishToRoom gameId $ RedoAvailable recordedRedo
       -- Epic Multiplayer: propagate the restored shared state across the event
       -- post-commit (outside the game lock, so other groups' locks are safe to
       -- take), mirroring single-step undo. The origin already reflects the revert
@@ -477,7 +616,7 @@ have always done.
 stepBackScenario
   :: UserId
   -> ArkhamGameId
-  -> DB (Either Json.Value (ArkhamGame, Maybe (ArkhamEpicEventId, SharedEventState)))
+  -> DB (Either Json.Value UndoResult)
 stepBackScenario userId gameId = do
   lockGame gameId
   rawGame <- get404 (ArkhamGameRawKey gameId)
@@ -491,7 +630,7 @@ stepBackToBoundary
   :: Json.Key
   -> UserId
   -> ArkhamGameId
-  -> DB (Either Json.Value (ArkhamGame, Maybe (ArkhamEpicEventId, SharedEventState)))
+  -> DB (Either Json.Value UndoResult)
 stepBackToBoundary field userId gameId = do
   lockGame gameId
   rawGame <- get404 (ArkhamGameRawKey gameId)
@@ -507,7 +646,7 @@ stepBackToScenarioStep
   -> ArkhamGameId
   -> ArkhamGameRaw
   -> Int
-  -> DB (Either Json.Value (ArkhamGame, Maybe (ArkhamEpicEventId, SharedEventState)))
+  -> DB (Either Json.Value UndoResult)
 stepBackToScenarioStep userId gameId rawGame targetStep = do
   -- gameScenarioSteps and the game's step are different counters, but they
   -- advance together, so the DISTANCE back is the same in both.
@@ -537,7 +676,7 @@ stepBackToGameStep
   -> Maybe Int
   -> UserId
   -> ArkhamGameId
-  -> DB (Either Json.Value (ArkhamGame, Maybe (ArkhamEpicEventId, SharedEventState)))
+  -> DB (Either Json.Value UndoResult)
 stepBackToGameStep targetStep mSeq userId gameId = do
   lockGame gameId
   rawGame <- get404 (ArkhamGameRawKey gameId)
@@ -589,7 +728,7 @@ stepBackToRawStep
   -> ArkhamGameId
   -> ArkhamGameRaw
   -> Int
-  -> DB (Either Json.Value (ArkhamGame, Maybe (ArkhamEpicEventId, SharedEventState)))
+  -> DB (Either Json.Value UndoResult)
 stepBackToRawStep userId gameId rawGame requestedStep = runExceptT do
   when (requestedStep >= arkhamGameRawStep rawGame) $ throwError $ jsonError "Nothing to undo"
   Entity pid arkhamPlayer <- lift $ getBy404 (UniquePlayer userId gameId)
@@ -617,21 +756,14 @@ stepBackToRawStep userId gameId rawGame requestedStep = runExceptT do
     orderBy [desc steps.step]
     pure steps
 
-  lift do
-    -- The step-deletion trigger only permits deleting steps greater than the
-    -- game's current step. Move the game cursor first, then trim future steps.
+  removed <- lift do
+    -- Move the game cursor. The steps above it are NOT deleted: they are what a
+    -- redo returns through, and the next thing to advance the game deletes them
+    -- ('Api.Arkham.Redo.discardRedo'). Until then they sit above the cursor,
+    -- which is why every reader of @arkham_steps@ has to bound itself by it.
     update \g -> do
       set g [ArkhamGameStep =. val toStep]
       where_ $ g.id ==. val gameId
-
-    -- Range delete by (game_id, step) instead of materializing every step's
-    -- UUID into an IN(...) list. Same row set, but the planner uses a single
-    -- index scan on steps_game_step_idx and there's no client->server
-    -- round-trip of N UUIDs.
-    delete do
-      xsteps <- from $ table @ArkhamStep
-      where_ $ xsteps.arkhamGameId ==. val gameId
-      where_ $ xsteps.step >. val toStep
 
     -- Log entries are tagged ONE LOWER than their ArkhamStep (the action landing at
     -- ArkhamStep k logs under step k-1), so the log trim must be >= toStep to also
@@ -680,7 +812,11 @@ stepBackToRawStep userId gameId rawGame requestedStep = runExceptT do
             now
             rawGame.allowSpectators
 
+      -- Epic Multiplayer gets no redo; see 'stepBack'.
+      let canRedo = isNothing mEvent
       lift do
+        when canRedo
+          $ recordRedo gameId toStep (arkhamGameRawStep rawGame) rawGame.currentData removed
         -- Store raw Value directly, avoiding toJSON :: Game -> Value
         -- Note: the handler will replace again with an updated gameSeed
         replace (ArkhamGameRawKey gameId)
@@ -700,4 +836,4 @@ stepBackToRawStep userId gameId rawGame requestedStep = runExceptT do
                 { arkhamPlayerInvestigatorId = coerce (view activeInvestigatorIdL ge)
                 }
           WithFriends -> pure ()
-        pure (arkhamGame, mPropagate)
+        pure (arkhamGame, mPropagate, canRedo)

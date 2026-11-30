@@ -30,6 +30,10 @@ interface FetchData {
   // The Epic Multiplayer event this game is a group of, resolved server-side
   // regardless of how the player arrived (null for ordinary, non-event games).
   eventId: string | null
+  // Whether the last undo at this table can still be taken back. In the payload
+  // because the socket only announces it when it CHANGES: a client that loads
+  // the game after an undo would otherwise miss a redo sitting there waiting.
+  redoAvailable: boolean
   game: Game
 }
 
@@ -76,9 +80,15 @@ export const fetchGame = async (gameId: string, spectate = false): Promise<Fetch
     // A cache hit here can leave setup on an already-answered question.
     params: { _: Date.now() },
   })
-  const { playerId, game, multiplayerMode, eventId } = data
+  const { playerId, game, multiplayerMode, eventId, redoAvailable } = data
   const gameData = await gameDecoder.decodePromise(game)
-  return withCampaignMessages({ playerId, game: gameData, multiplayerMode, eventId: eventId ?? null })
+  return withCampaignMessages({
+    playerId,
+    game: gameData,
+    multiplayerMode,
+    eventId: eventId ?? null,
+    redoAvailable: redoAvailable ?? false,
+  })
 }
 
 /* The "did anything happen?" probe: a single Int column, no game JSON, no lock.
@@ -1830,6 +1840,16 @@ export const undoPhase = (gameId: string): Promise<void> =>
 
 export const undoRound = (gameId: string): Promise<void> =>
   undoRequest(`arkham/games/${gameId}/undo/round`, UNDO_MULTI_TIMEOUT_MS)
+
+/* Take the last undo back.
+
+ * Cheap on the server -- it restores the state the undo stepped out of rather
+ * than folding patches or running the engine -- so it gets the single-step
+ * timeout rather than the multi-step one. There is only ever one to take: the
+ * server gives the record up as soon as anything else advances the game, and
+ * says so over the socket, which is what hides the button. */
+export const redoChoice = (gameId: string): Promise<void> =>
+  undoRequest(`arkham/games/${gameId}/redo`, UNDO_TIMEOUT_MS)
 
 /* Undo back to the game step a log entry was written under: everything from
  * that entry onwards is reverted.

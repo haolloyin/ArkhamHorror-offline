@@ -254,6 +254,16 @@ data ApiResponse
     GameUnarchived
   | -- | The restore could not be completed; the message says what happened.
     GameUnarchiveFailed Text
+  | {- | Whether the last undo at this table can still be taken back
+    ("Api.Arkham.Redo").
+
+    Pushed rather than polled, and to the whole room rather than to the seat
+    that pressed Undo: the undo moved the table, so the way back is on offer to
+    whoever is looking at it. Sent 'True' by an undo that recorded one and
+    'False' when one is given up -- by the redo itself, or by an action that
+    took the game somewhere else instead.
+    -}
+    RedoAvailable Bool
   | {- | How many people are watching this game without a seat in it.
 
     Pushed on every connect and disconnect rather than polled: the room already

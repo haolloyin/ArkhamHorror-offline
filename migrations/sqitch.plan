@@ -53,3 +53,4 @@ create_reports [users arkham_games] 2026-11-26T03:00:00Z Claude <noreply@anthrop
 add_subscriptions_to_report_views [create_reports] 2026-11-28T00:00:00Z Claude <noreply@anthropic.com> # Per-account email subscription to one report, off by default
 add_awaiting_response_to_reports [create_reports] 2026-11-29T00:00:00Z Claude <noreply@anthropic.com> # When the board last asked a reporter something, for the waiting/answered card colour
 add_product_to_reports [create_reports] 2026-11-30T00:00:00Z Claude <noreply@anthropic.com> # Which game a report is about, so the card game and third edition each get a board
+arkham_game_redos [arkham_games] 2026-11-30T01:00:00Z Claude <noreply@anthropic.com> # One pending redo per game, so an undo can be taken back

@@ -27,6 +27,7 @@ library
       Api.Arkham.Export
       Api.Arkham.Helpers
       Api.Arkham.Maintenance
+      Api.Arkham.Redo
       Api.Arkham.RoomOps
       Api.Arkham.Types.MultiplayerVariant
       Api.BugUpload
@@ -9552,6 +9553,7 @@ library
       Entity.Arkham.LogEntry
       Entity.Arkham.Player
       Entity.Arkham.PublishedCardSet
+      Entity.Arkham.Redo
       Entity.Arkham.StatsRefresh
       Entity.Arkham.Step
       Entity.Arkham.ThirdEditionTable

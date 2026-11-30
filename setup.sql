@@ -423,6 +423,20 @@ CREATE TABLE public.arkham_game_outcomes (
 );
 
 --
+-- Name: arkham_game_redos; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.arkham_game_redos (
+    id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
+    arkham_game_id uuid NOT NULL,
+    from_step bigint NOT NULL,
+    to_step bigint NOT NULL,
+    game_data jsonb NOT NULL,
+    log_entries jsonb NOT NULL,
+    created_at timestamp with time zone NOT NULL
+);
+
+--
 -- Name: arkham_games; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -993,6 +1007,20 @@ ALTER TABLE ONLY public.arkham_game_archives
 
 ALTER TABLE ONLY public.arkham_game_outcomes
     ADD CONSTRAINT arkham_game_outcomes_pkey PRIMARY KEY (id);
+
+--
+-- Name: arkham_game_redos arkham_game_redos_arkham_game_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.arkham_game_redos
+    ADD CONSTRAINT arkham_game_redos_arkham_game_id_key UNIQUE (arkham_game_id);
+
+--
+-- Name: arkham_game_redos arkham_game_redos_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.arkham_game_redos
+    ADD CONSTRAINT arkham_game_redos_pkey PRIMARY KEY (id);
 
 --
 -- Name: arkham_game_undo_floors arkham_game_undo_floors_arkham_game_id_key; Type: CONSTRAINT; Schema: public; Owner: -
@@ -1695,6 +1723,13 @@ ALTER TABLE ONLY public.arkham_game_outcomes
     ADD CONSTRAINT arkham_game_outcomes_arkham_game_id_fkey FOREIGN KEY (arkham_game_id) REFERENCES public.arkham_games(id) ON DELETE CASCADE;
 
 --
+-- Name: arkham_game_redos arkham_game_redos_arkham_game_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.arkham_game_redos
+    ADD CONSTRAINT arkham_game_redos_arkham_game_id_fkey FOREIGN KEY (arkham_game_id) REFERENCES public.arkham_games(id) ON DELETE CASCADE;
+
+--
 -- Name: arkham_game_undo_floors arkham_game_undo_floors_arkham_game_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1899,3 +1934,4 @@ INSERT INTO public.arkham_schema_migrations (name) VALUES ('create_reports') ON 
 INSERT INTO public.arkham_schema_migrations (name) VALUES ('add_subscriptions_to_report_views') ON CONFLICT DO NOTHING;
 INSERT INTO public.arkham_schema_migrations (name) VALUES ('add_awaiting_response_to_reports') ON CONFLICT DO NOTHING;
 INSERT INTO public.arkham_schema_migrations (name) VALUES ('add_product_to_reports') ON CONFLICT DO NOTHING;
+INSERT INTO public.arkham_schema_migrations (name) VALUES ('arkham_game_redos') ON CONFLICT DO NOTHING;

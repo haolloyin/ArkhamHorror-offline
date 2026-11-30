@@ -11,6 +11,7 @@ import Api.Arkham.Epic (
   modifySharedStateLockedWith,
  )
 import Api.Arkham.Helpers
+import Api.Arkham.Redo (discardRedo)
 import Api.Arkham.Types.MultiplayerVariant
 import Api.Handler.Arkham.CustomCards (userCustomCards)
 import Arkham.Achievement.Types (Achievement, achievementChecklist, achievementName)
@@ -434,6 +435,13 @@ data GetGameJson = GetGameJson
   engage the event (shared state, start barrier, time limit) regardless of how
   the player reached the game (so it doesn't depend on a @?event@ URL query).
   -}
+  , redoAvailable :: Bool
+  {- ^ whether the last undo can still be taken back ("Api.Arkham.Redo").
+
+  In the payload because the socket message that announces it is only sent when
+  it changes: a client that loads the game after an undo would otherwise show no
+  Redo button for a redo that is sitting there waiting.
+  -}
   }
   deriving stock (Show, Generic)
 
@@ -575,6 +583,7 @@ updateGame customCards response gameId mRoom = do
     , actAdvanced
     , newAchievements
     , mPhaseChanged
+    , discardedRedo
     ) <- rejectOrganizerGate $ runDB $ atomicallyWithGame gameId \g@ArkhamGame {..} -> do
     -- Read the prior log from the per-room cache when it's in sync with
     -- the just-locked game's step; otherwise fall back to the DB. Avoids
@@ -606,7 +615,7 @@ updateGame customCards response gameId mRoom = do
     reply <- handleAnswer gameJson playerId response
     case reply of
       -- Nothing happened, so the log to publish is the one already there.
-      Unhandled _ -> pure (g, oldLogEntries, Nothing, False, [], [])
+      Unhandled _ -> pure (g, oldLogEntries, Nothing, False, [], [], False)
       Handled answerMessages -> do
         -- Epic Multiplayer: if this game is a group within an event, build an
         -- EpicEnv so Shared* messages emitted during the action are captured as
@@ -708,7 +717,12 @@ updateGame customCards response gameId mRoom = do
             seats <- P.count [ArkhamPlayerArkhamGameId P.==. gameId]
             pure $ if seats > 1 then Solo else arkhamGameMultiplayerVariant
           _ -> pure arkhamGameMultiplayerVariant
-        deleteWhere [ArkhamStepArkhamGameId P.==. gameId, ArkhamStepStep P.>. arkhamGameStep]
+        {- Make room for the step about to be inserted, and give up the pending
+        redo in the same breath. Both halves are the same fact: the player did
+        something else instead of redoing, so the undone future is now gone for
+        good. Steps above the cursor are an undo's leftovers and the insert below
+        would collide with one; see "Api.Arkham.Redo". -}
+        discardedRedo <- discardRedo gameId arkhamGameStep
         let g' =
               ArkhamGame
                 arkhamGameName
@@ -843,6 +857,7 @@ updateGame customCards response gameId mRoom = do
           , newAchievements
           , case ge of
               Game {gamePhase = newPhase} -> phaseTransitions oldPhase newPhase enteredPhases
+          , discardedRedo
           )
 
   -- Update the per-room cache after the DB transaction has committed, so the
@@ -869,6 +884,9 @@ updateGame customCards response gameId mRoom = do
       arkhamGameName
       publishLog
       arkhamGameCurrentData
+
+  -- Only when one was actually given up, so an ordinary action adds no frame.
+  when discardedRedo $ publishToRoom gameId $ RedoAvailable False
 
   -- Achievement unlock toasts, after the rows are durably committed.
   for_ mPhaseChanged \phase -> publishToRoom gameId $ PhaseChanged phase
@@ -1319,6 +1337,8 @@ runMessagesInGroupCore p msgs gid = do
               now
               arkhamGameAllowSpectators
         replace gid game'
+        -- An undo's leftovers would collide with this insert; see "Api.Arkham.Redo".
+        void $ discardRedo gid arkhamGameStep
         insert_
           $ ArkhamStep
             gid
