@@ -122,13 +122,14 @@ pokerTable =
 
 relicRoomSanctumOfFortune :: CardDef
 relicRoomSanctumOfFortune =
-  location
-    "88022"
-    ("Relic Room" <:> "Sanctum of Fortune")
-    [Restricted, Casino]
-    Trefoil
-    [Droplet]
-    FortuneAndFolly
+  victory 1
+    $ location
+      "88022"
+      ("Relic Room" <:> "Sanctum of Fortune")
+      [Restricted, Casino]
+      Trefoil
+      [Droplet]
+      FortuneAndFolly
 
 rouletteWheel :: CardDef
 rouletteWheel =

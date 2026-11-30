@@ -55,13 +55,14 @@ grandBazaarDarkenedAlley =
 
 grandBazaarJewelersRoad :: CardDef
 grandBazaarJewelersRoad =
-  locationWithUnrevealed_
-    "09583"
-    "Grand Bazaar"
-    [Istanbul, Bazaar]
-    ("Grand Bazaar" <:> "Jewelers' Road")
-    [Istanbul, Bazaar]
-    DealingsInTheDark
+  victory 1
+    $ locationWithUnrevealed_
+      "09583"
+      "Grand Bazaar"
+      [Istanbul, Bazaar]
+      ("Grand Bazaar" <:> "Jewelers' Road")
+      [Istanbul, Bazaar]
+      DealingsInTheDark
 
 grandBazaarMarbleFountain :: CardDef
 grandBazaarMarbleFountain =
