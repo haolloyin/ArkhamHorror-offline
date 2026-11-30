@@ -81,7 +81,252 @@
     },
     "returnTo": {
       "id": "50"
-    }
+    },
+    "settings": [
+      {
+        "key": "The Gathering",
+        "scenarioId": "01104",
+        "settings": [
+          {
+            "type": "ChooseKey",
+            "key": "$nightOfTheZealot.settings.yourHouse",
+            "content": [
+              {
+                "key": "YourHouseIsStillStanding"
+              },
+              {
+                "key": "YourHouseHasBurnedToTheGround"
+              }
+            ]
+          },
+          {
+            "type": "SetKey",
+            "key": "$nightOfTheZealot.key.litaWasForcedToFindOthersToHelpHerCause",
+            "ckey": "LitaWasForcedToFindOthersToHelpHerCause",
+            "ifRecorded": [
+              {
+                "type": "key",
+                "key": "YourHouseIsStillStanding"
+              }
+            ]
+          },
+          {
+            "type": "SetKey",
+            "key": "$nightOfTheZealot.key.ghoulPriestIsStillAlive",
+            "ckey": "GhoulPriestIsStillAlive",
+            "ifRecorded": [
+              {
+                "type": "key",
+                "key": "YourHouseIsStillStanding"
+              }
+            ]
+          },
+          {
+            "type": "Option",
+            "key": "$nightOfTheZealot.settings.takeLita",
+            "ckey": "AddLitaChantler"
+          }
+        ]
+      },
+      {
+        "key": "The Midnight Masks",
+        "scenarioId": "01120",
+        "settings": [
+          {
+            "type": "SetKey",
+            "key": "$nightOfTheZealot.key.itIsPastMidnight",
+            "ckey": "ItIsPastMidnight"
+          },
+          {
+            "type": "Record",
+            "key": "CultistsWeInterrogated",
+            "recordable": "RecordableCardCode",
+            "content": [
+              {
+                "key": "$nightOfTheZealot.settings.cultists.wolfManDrew",
+                "content": "01137",
+                "ifRecorded": [
+                  {
+                    "type": "not",
+                    "content": {
+                      "type": "inSet",
+                      "key": "CultistsWhoGotAway",
+                      "content": "01137"
+                    }
+                  }
+                ]
+              },
+              {
+                "key": "$nightOfTheZealot.settings.cultists.hermanCollins",
+                "content": "01138",
+                "ifRecorded": [
+                  {
+                    "type": "not",
+                    "content": {
+                      "type": "inSet",
+                      "key": "CultistsWhoGotAway",
+                      "content": "01138"
+                    }
+                  }
+                ]
+              },
+              {
+                "key": "$nightOfTheZealot.settings.cultists.peterWarren",
+                "content": "01139",
+                "ifRecorded": [
+                  {
+                    "type": "not",
+                    "content": {
+                      "type": "inSet",
+                      "key": "CultistsWhoGotAway",
+                      "content": "01139"
+                    }
+                  }
+                ]
+              },
+              {
+                "key": "$nightOfTheZealot.settings.cultists.victoriaDevereux",
+                "content": "01140",
+                "ifRecorded": [
+                  {
+                    "type": "not",
+                    "content": {
+                      "type": "inSet",
+                      "key": "CultistsWhoGotAway",
+                      "content": "01140"
+                    }
+                  }
+                ]
+              },
+              {
+                "key": "$nightOfTheZealot.settings.cultists.ruthTurner",
+                "content": "01141",
+                "ifRecorded": [
+                  {
+                    "type": "not",
+                    "content": {
+                      "type": "inSet",
+                      "key": "CultistsWhoGotAway",
+                      "content": "01141"
+                    }
+                  }
+                ]
+              },
+              {
+                "key": "$nightOfTheZealot.settings.cultists.theMaskedHunter",
+                "content": "01121b",
+                "ifRecorded": [
+                  {
+                    "type": "not",
+                    "content": {
+                      "type": "inSet",
+                      "key": "CultistsWhoGotAway",
+                      "content": "01121b"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "Record",
+            "key": "CultistsWhoGotAway",
+            "recordable": "RecordableCardCode",
+            "content": [
+              {
+                "key": "$nightOfTheZealot.settings.cultists.wolfManDrew",
+                "content": "01137",
+                "ifRecorded": [
+                  {
+                    "type": "not",
+                    "content": {
+                      "type": "inSet",
+                      "key": "CultistsWeInterrogated",
+                      "content": "01137"
+                    }
+                  }
+                ]
+              },
+              {
+                "key": "$nightOfTheZealot.settings.cultists.hermanCollins",
+                "content": "01138",
+                "ifRecorded": [
+                  {
+                    "type": "not",
+                    "content": {
+                      "type": "inSet",
+                      "key": "CultistsWeInterrogated",
+                      "content": "01138"
+                    }
+                  }
+                ]
+              },
+              {
+                "key": "$nightOfTheZealot.settings.cultists.peterWarren",
+                "content": "01139",
+                "ifRecorded": [
+                  {
+                    "type": "not",
+                    "content": {
+                      "type": "inSet",
+                      "key": "CultistsWeInterrogated",
+                      "content": "01139"
+                    }
+                  }
+                ]
+              },
+              {
+                "key": "$nightOfTheZealot.settings.cultists.victoriaDevereux",
+                "content": "01140",
+                "ifRecorded": [
+                  {
+                    "type": "not",
+                    "content": {
+                      "type": "inSet",
+                      "key": "CultistsWeInterrogated",
+                      "content": "01140"
+                    }
+                  }
+                ]
+              },
+              {
+                "key": "$nightOfTheZealot.settings.cultists.ruthTurner",
+                "content": "01141",
+                "ifRecorded": [
+                  {
+                    "type": "not",
+                    "content": {
+                      "type": "inSet",
+                      "key": "CultistsWeInterrogated",
+                      "content": "01141"
+                    }
+                  }
+                ]
+              },
+              {
+                "key": "$nightOfTheZealot.settings.cultists.theMaskedHunter",
+                "content": "01121b",
+                "ifRecorded": [
+                  {
+                    "type": "not",
+                    "content": {
+                      "type": "inSet",
+                      "key": "CultistsWeInterrogated",
+                      "content": "01121b"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "The Devourer Below",
+        "scenarioId": "01142",
+        "settings": []
+      }
+    ]
   },
   {
     "id": "02",
@@ -417,8 +662,8 @@
           },
           {
             "type": "SetKey",
-            "key": "WarrenRiceWasKidnapped",
-            "ckey": "WarrenRiceWasKidnapped",
+            "key": "ProfessorWarrenRiceWasKidnapped",
+            "ckey": "ProfessorWarrenRiceWasKidnapped",
             "ifRecorded": [
               {
                 "type": "option",
@@ -500,7 +745,7 @@
             "ifRecorded": [
               {
                 "type": "option",
-                "key": "TakeNecronomicon"
+                "key": "TakeTheNecronomicon"
               },
               {
                 "type": "not",
@@ -694,7 +939,7 @@
           {
             "type": "Option",
             "key": "TakeZebulonWhateley",
-            "ckey": "TakeZebulonWhateley",
+            "ckey": "TakeZebulonWhately",
             "ifRecorded": [
               {
                 "type": "not",
@@ -924,7 +1169,393 @@
     },
     "returnTo": {
       "id": "52"
-    }
+    },
+    "settings": [
+      {
+        "key": "Curtain Call",
+        "scenarioId": "03043",
+        "settings": [
+          {
+            "type": "ForceKey",
+            "key": "TheStrangerIsOnToYou"
+          },
+          {
+            "type": "ChooseNum",
+            "key": "Doubt",
+            "ckey": "Doubt",
+            "min": 0
+          },
+          {
+            "type": "ChooseNum",
+            "key": "Conviction",
+            "ckey": "Conviction",
+            "min": 0
+          },
+          {
+            "type": "ChooseNum",
+            "key": "ChasingTheStranger",
+            "ckey": "ChasingTheStranger",
+            "min": 0
+          },
+          {
+            "type": "SetKey",
+            "key": "$thePathToCarcosa.key.youTriedToWarnThePolice",
+            "ckey": "YouTriedToWarnThePolice",
+            "ifRecorded": [
+              {
+                "type": "not",
+                "content": {
+                  "type": "key",
+                  "key": "YouChoseNotToGoToThePolice"
+                }
+              }
+            ]
+          },
+          {
+            "type": "SetKey",
+            "key": "$thePathToCarcosa.key.youChoseNotToGoToThePolice",
+            "ckey": "YouChoseNotToGoToThePolice",
+            "ifRecorded": [
+              {
+                "type": "not",
+                "content": {
+                  "type": "key",
+                  "key": "YouTriedToWarnThePolice"
+                }
+              }
+            ]
+          },
+          {
+            "type": "SetKey",
+            "key": "$thePathToCarcosa.key.thePoliceAreSuspiciousOfYou",
+            "ckey": "ThePoliceAreSuspiciousOfYou",
+            "ifRecorded": [
+              {
+                "type": "or",
+                "content": [
+                  {
+                    "type": "key",
+                    "key": "YouTriedToWarnThePolice"
+                  },
+                  {
+                    "type": "key",
+                    "key": "YouChoseNotToGoToThePolice"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "The Last King",
+        "scenarioId": "03061",
+        "settings": [
+          {
+            "type": "Record",
+            "key": "$thePathToCarcosa.key.vIPsInterviewed",
+            "ckey": "VIPsInterviewed",
+            "recordable": "RecordableCardCode",
+            "content": [
+              {
+                "key": "$thePathToCarcosa.settings.vips.constanceDumaine",
+                "content": "03076a"
+              },
+              {
+                "key": "$thePathToCarcosa.settings.vips.jordanPerry",
+                "content": "03077"
+              },
+              {
+                "key": "$thePathToCarcosa.settings.vips.ishimaruHaruko",
+                "content": "03078"
+              },
+              {
+                "key": "$thePathToCarcosa.settings.vips.sebastienMoreau",
+                "content": "03079"
+              },
+              {
+                "key": "$thePathToCarcosa.settings.vips.ashleighClarke",
+                "content": "03080"
+              }
+            ]
+          },
+          {
+            "type": "Record",
+            "key": "$thePathToCarcosa.key.vIPsSlain",
+            "ckey": "VIPsSlain",
+            "recordable": "RecordableCardCode",
+            "content": [
+              {
+                "key": "$thePathToCarcosa.settings.vips.constanceDumaine",
+                "content": "03065b"
+              },
+              {
+                "key": "$thePathToCarcosa.settings.vips.jordanPerry",
+                "content": "03066b"
+              },
+              {
+                "key": "$thePathToCarcosa.settings.vips.ishimaruHaruko",
+                "content": "03067b"
+              },
+              {
+                "key": "$thePathToCarcosa.settings.vips.sebastienMoreau",
+                "content": "03068b"
+              },
+              {
+                "key": "$thePathToCarcosa.settings.vips.ashleighClarke",
+                "content": "03069b"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "Interlude I: Lunacy's Reward",
+        "settings": [
+          {
+            "type": "SetKey",
+            "key": "$thePathToCarcosa.key.youIntrudedOnASecretMeeting",
+            "ckey": "YouIntrudedOnASecretMeeting",
+            "ifRecorded": [
+              {
+                "type": "not",
+                "content": {
+                  "type": "key",
+                  "key": "YouFledTheDinnerParty"
+                }
+              },
+              {
+                "type": "not",
+                "content": {
+                  "type": "key",
+                  "key": "YouSlayedTheMonstersAtTheDinnerParty"
+                }
+              }
+            ]
+          },
+          {
+            "type": "SetKey",
+            "key": "$thePathToCarcosa.key.youFledTheDinnerParty",
+            "ckey": "YouFledTheDinnerParty",
+            "ifRecorded": [
+              {
+                "type": "not",
+                "content": {
+                  "type": "key",
+                  "key": "YouIntrudedOnASecretMeeting"
+                }
+              },
+              {
+                "type": "not",
+                "content": {
+                  "type": "key",
+                  "key": "YouSlayedTheMonstersAtTheDinnerParty"
+                }
+              }
+            ]
+          },
+          {
+            "type": "SetKey",
+            "key": "$thePathToCarcosa.key.youSlayedTheMonstersAtTheDinnerParty",
+            "ckey": "YouSlayedTheMonstersAtTheDinnerParty",
+            "ifRecorded": [
+              {
+                "type": "not",
+                "content": {
+                  "type": "key",
+                  "key": "YouIntrudedOnASecretMeeting"
+                }
+              },
+              {
+                "type": "not",
+                "content": {
+                  "type": "key",
+                  "key": "YouFledTheDinnerParty"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "Echoes of the Past",
+        "scenarioId": "03120",
+        "settings": [
+          {
+            "type": "ChooseKey",
+            "key": "$thePathToCarcosa.settings.theOnyxClasp",
+            "content": [
+              {
+                "key": "YouTookTheOnyxClasp"
+              },
+              {
+                "key": "YouLeftTheOnyxClaspBehind"
+              },
+              {
+                "key": "YouDestroyedTheOathspeaker"
+              },
+              {
+                "key": "TheFollowersOfTheSignHaveFoundTheWayForward"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "The Unspeakable Oath",
+        "scenarioId": "03159",
+        "settings": [
+          {
+            "type": "ChooseKey",
+            "key": "$thePathToCarcosa.settings.theAsylum",
+            "content": [
+              {
+                "key": "TheKingClaimedItsVictims"
+              },
+              {
+                "key": "TheInvestigatorsWereAttackedAsTheyEscapedTheAsylum"
+              },
+              {
+                "key": "TheInvestigatorsEscapedTheAsylum"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "Interlude II: Danger Lurks",
+        "ifRecorded": [
+          {
+            "type": "or",
+            "content": [
+              {
+                "type": "key",
+                "key": "TheInvestigatorsWereAttackedAsTheyEscapedTheAsylum"
+              },
+              {
+                "type": "key",
+                "key": "TheInvestigatorsEscapedTheAsylum"
+              }
+            ]
+          }
+        ],
+        "settings": [
+          {
+            "type": "ChooseKey",
+            "key": "$thePathToCarcosa.settings.danielsWarning",
+            "content": [
+              {
+                "key": "YouIgnoredDanielsWarning"
+              },
+              {
+                "key": "YouHeadedDanielsWarning"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "A Phantom of Truth",
+        "scenarioId": "03200",
+        "settings": [
+          {
+            "type": "ChooseKey",
+            "key": "$thePathToCarcosa.settings.nigel",
+            "content": [
+              {
+                "key": "YouFoundNigelsHome"
+              },
+              {
+                "key": "YouFoundNigelEngram"
+              },
+              {
+                "key": "YouWereUnableToFindNigel"
+              },
+              {
+                "key": "YouDidNotEscapeTheGazeOfThePhantom"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "The Pallid Mask",
+        "scenarioId": "03240",
+        "settings": [
+          {
+            "type": "ForceKey",
+            "key": "YouAwokeInsideTheCatacombs",
+            "ifRecorded": [
+              {
+                "type": "or",
+                "content": [
+                  {
+                    "type": "key",
+                    "key": "YouDidNotEscapeTheGazeOfThePhantom"
+                  },
+                  {
+                    "type": "key",
+                    "key": "YouWereUnableToFindNigel"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "ForceKey",
+            "key": "YouEnteredTheCatacombsOnYourOwn",
+            "ifRecorded": [
+              {
+                "type": "not",
+                "content": {
+                  "type": "or",
+                  "content": [
+                    {
+                      "type": "key",
+                      "key": "YouDidNotEscapeTheGazeOfThePhantom"
+                    },
+                    {
+                      "type": "key",
+                      "key": "YouWereUnableToFindNigel"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "type": "ForceKey",
+            "key": "YouKnowTheSiteOfTheGate"
+          }
+        ]
+      },
+      {
+        "key": "Black Stars Rise",
+        "scenarioId": "03274",
+        "settings": [
+          {
+            "type": "ChooseKey",
+            "key": "$thePathToCarcosa.settings.thePath",
+            "content": [
+              {
+                "key": "YouOpenedThePathBelow"
+              },
+              {
+                "key": "YouOpenedThePathAbove"
+              },
+              {
+                "key": "TheRealmOfCarcosaMergedWithOurOwnAndHasturRulesOverThemBoth"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "Dim Carcosa",
+        "scenarioId": "03316",
+        "settings": []
+      }
+    ]
   },
   {
     "id": "04",
@@ -1006,7 +1637,586 @@
     },
     "returnTo": {
       "id": "53"
-    }
+    },
+    "settings": [
+      {
+        "key": "Prologue: The Expedition",
+        "settings": [
+          {
+            "type": "InvestigatorSupplies",
+            "key": "$theForgottenAge.settings.theSupplies",
+            "content": [
+              {
+                "key": "$theForgottenAge.supplies.provisions",
+                "content": "Provisions"
+              },
+              {
+                "key": "$theForgottenAge.supplies.medicine",
+                "content": "Medicine"
+              },
+              {
+                "key": "$theForgottenAge.supplies.rope",
+                "content": "Rope"
+              },
+              {
+                "key": "$theForgottenAge.supplies.blanket",
+                "content": "Blanket"
+              },
+              {
+                "key": "$theForgottenAge.supplies.canteen",
+                "content": "Canteen"
+              },
+              {
+                "key": "$theForgottenAge.supplies.torches",
+                "content": "Torches"
+              },
+              {
+                "key": "$theForgottenAge.supplies.compass",
+                "content": "Compass"
+              },
+              {
+                "key": "$theForgottenAge.supplies.map",
+                "content": "Map"
+              },
+              {
+                "key": "$theForgottenAge.supplies.binoculars",
+                "content": "Binoculars"
+              },
+              {
+                "key": "$theForgottenAge.supplies.chalk",
+                "content": "Chalk"
+              },
+              {
+                "key": "$theForgottenAge.supplies.pendant",
+                "content": "Pendant"
+              },
+              {
+                "key": "$theForgottenAge.supplies.gasoline",
+                "content": "Gasoline"
+              },
+              {
+                "key": "$theForgottenAge.supplies.pocketknife",
+                "content": "Pocketknife"
+              },
+              {
+                "key": "$theForgottenAge.supplies.pickaxe",
+                "content": "Pickaxe"
+              },
+              {
+                "key": "$theForgottenAge.supplies.keyOfEztli",
+                "content": "KeyOfEztli"
+              },
+              {
+                "key": "$theForgottenAge.supplies.mysteriousScepter",
+                "content": "MysteriousScepter"
+              },
+              {
+                "key": "$theForgottenAge.supplies.stickyGoop",
+                "content": "StickyGoop"
+              },
+              {
+                "key": "$theForgottenAge.supplies.journal",
+                "content": "Journal"
+              },
+              {
+                "key": "$theForgottenAge.supplies.satchel",
+                "content": "Satchel"
+              }
+            ]
+          },
+          {
+            "type": "InvestigatorMetaNum",
+            "key": "$theForgottenAge.settings.supplyPoints",
+            "metaKey": "supplyPoints",
+            "min": 0
+          },
+          {
+            "type": "ChooseInvestigatorMeta",
+            "key": "$theForgottenAge.settings.expeditionLeader",
+            "metaKey": "expeditionLeader"
+          },
+          {
+            "type": "ChooseNum",
+            "key": "YigsFury",
+            "ckey": "YigsFury",
+            "min": 0
+          }
+        ]
+      },
+      {
+        "key": "The Untamed Wilds",
+        "scenarioId": "04043",
+        "settings": [
+          {
+            "type": "ChooseOption",
+            "key": "$theForgottenAge.settings.theUntamedWilds",
+            "content": [
+              {
+                "key": "$theForgottenAge.settings.wilds.waitedIchtacaObserved"
+              },
+              {
+                "key": "$theForgottenAge.settings.wilds.waitedIchtacaWary"
+              },
+              {
+                "key": "$theForgottenAge.settings.wilds.waitedEarnedTrust"
+              },
+              {
+                "key": "$theForgottenAge.settings.wilds.clearedEarnedTrust"
+              },
+              {
+                "key": "$theForgottenAge.settings.wilds.clearedIchtacaWary"
+              }
+            ]
+          },
+          {
+            "type": "ForceKey",
+            "key": "TheInvestigatorsWereForcedToWaitForAdditionalSupplies",
+            "ifRecorded": [
+              {
+                "type": "or",
+                "content": [
+                  {
+                    "type": "option",
+                    "key": "$theForgottenAge.settings.wilds.waitedIchtacaObserved"
+                  },
+                  {
+                    "type": "option",
+                    "key": "$theForgottenAge.settings.wilds.waitedIchtacaWary"
+                  },
+                  {
+                    "type": "option",
+                    "key": "$theForgottenAge.settings.wilds.waitedEarnedTrust"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "ForceKey",
+            "key": "TheInvestigatorsClearedAPathToTheEztliRuins",
+            "ifRecorded": [
+              {
+                "type": "or",
+                "content": [
+                  {
+                    "type": "option",
+                    "key": "$theForgottenAge.settings.wilds.clearedEarnedTrust"
+                  },
+                  {
+                    "type": "option",
+                    "key": "$theForgottenAge.settings.wilds.clearedIchtacaWary"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "ForceKey",
+            "key": "IchtacaObservedYourProgressWithKeenInterest",
+            "ifRecorded": [
+              {
+                "type": "option",
+                "key": "$theForgottenAge.settings.wilds.waitedIchtacaObserved"
+              }
+            ]
+          },
+          {
+            "type": "ForceKey",
+            "key": "IchtacaIsWaryOfTheInvestigators",
+            "ifRecorded": [
+              {
+                "type": "or",
+                "content": [
+                  {
+                    "type": "option",
+                    "key": "$theForgottenAge.settings.wilds.waitedIchtacaWary"
+                  },
+                  {
+                    "type": "option",
+                    "key": "$theForgottenAge.settings.wilds.clearedIchtacaWary"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "ForceKey",
+            "key": "TheInvestigatorsHaveEarnedIchtacasTrust",
+            "ifRecorded": [
+              {
+                "type": "or",
+                "content": [
+                  {
+                    "type": "option",
+                    "key": "$theForgottenAge.settings.wilds.waitedEarnedTrust"
+                  },
+                  {
+                    "type": "option",
+                    "key": "$theForgottenAge.settings.wilds.clearedEarnedTrust"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "ForceKey",
+            "key": "AlejandroFollowedTheInvestigatorsIntoTheRuins",
+            "ifRecorded": [
+              {
+                "type": "or",
+                "content": [
+                  {
+                    "type": "option",
+                    "key": "$theForgottenAge.settings.wilds.waitedIchtacaObserved"
+                  },
+                  {
+                    "type": "option",
+                    "key": "$theForgottenAge.settings.wilds.waitedIchtacaWary"
+                  },
+                  {
+                    "type": "option",
+                    "key": "$theForgottenAge.settings.wilds.clearedIchtacaWary"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "ForceKey",
+            "key": "AlejandroChoseToRemainAtCamp",
+            "ifRecorded": [
+              {
+                "type": "or",
+                "content": [
+                  {
+                    "type": "option",
+                    "key": "$theForgottenAge.settings.wilds.waitedEarnedTrust"
+                  },
+                  {
+                    "type": "option",
+                    "key": "$theForgottenAge.settings.wilds.clearedEarnedTrust"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "The Doom of Eztli",
+        "scenarioId": "04054",
+        "settings": [
+          {
+            "type": "SetKey",
+            "key": "$theForgottenAge.key.theInvestigatorsRecoveredTheRelicOfAges",
+            "ckey": "TheInvestigatorsRecoveredTheRelicOfAges",
+            "ifRecorded": [
+              {
+                "type": "not",
+                "content": {
+                  "type": "key",
+                  "key": "AlejandroRecoveredTheRelicOfAges"
+                }
+              }
+            ]
+          },
+          {
+            "type": "SetKey",
+            "key": "$theForgottenAge.key.alejandroRecoveredTheRelicOfAges",
+            "ckey": "AlejandroRecoveredTheRelicOfAges",
+            "ifRecorded": [
+              {
+                "type": "not",
+                "content": {
+                  "type": "key",
+                  "key": "TheInvestigatorsRecoveredTheRelicOfAges"
+                }
+              }
+            ]
+          },
+          {
+            "type": "SetKey",
+            "key": "$theForgottenAge.key.theHarbingerIsStillAlive",
+            "ckey": "TheHarbingerIsStillAlive"
+          },
+          {
+            "type": "ChooseNum",
+            "key": "TheHarbingerIsStillAlive",
+            "ckey": "TheHarbingerIsStillAlive",
+            "min": 0,
+            "ifRecorded": [
+              {
+                "type": "key",
+                "key": "TheHarbingerIsStillAlive"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "Interlude I: The Relic's Custody",
+        "settings": [
+          {
+            "type": "ChooseOption",
+            "key": "$theForgottenAge.settings.theRelicsCustody",
+            "content": [
+              {
+                "key": "$theForgottenAge.key.theInvestigatorsGaveCustodyOfTheRelicToAlejandro"
+              },
+              {
+                "key": "$theForgottenAge.key.theInvestigatorsGaveCustodyOfTheRelicToHarlanEarnstone"
+              }
+            ]
+          },
+          {
+            "type": "ForceKey",
+            "key": "TheInvestigatorsGaveCustodyOfTheRelicToAlejandro",
+            "ifRecorded": [
+              {
+                "type": "option",
+                "key": "$theForgottenAge.key.theInvestigatorsGaveCustodyOfTheRelicToAlejandro"
+              }
+            ]
+          },
+          {
+            "type": "ForceKey",
+            "key": "TheInvestigatorsHaveEarnedAlejandrosTrust",
+            "ifRecorded": [
+              {
+                "type": "option",
+                "key": "$theForgottenAge.key.theInvestigatorsGaveCustodyOfTheRelicToAlejandro"
+              }
+            ]
+          },
+          {
+            "type": "ForceKey",
+            "key": "TheInvestigatorsGaveCustodyOfTheRelicToHarlanEarnstone",
+            "ifRecorded": [
+              {
+                "type": "option",
+                "key": "$theForgottenAge.key.theInvestigatorsGaveCustodyOfTheRelicToHarlanEarnstone"
+              }
+            ]
+          },
+          {
+            "type": "ForceKey",
+            "key": "AlejandroIsContinuingHisResearchOnHisOwn",
+            "ifRecorded": [
+              {
+                "type": "option",
+                "key": "$theForgottenAge.key.theInvestigatorsGaveCustodyOfTheRelicToHarlanEarnstone"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "Threads of Fate",
+        "scenarioId": "04113",
+        "settings": [
+          {
+            "type": "ChooseKey",
+            "key": "$theForgottenAge.settings.theMissingRelic",
+            "content": [
+              {
+                "key": "TheInvestigatorsFoundTheMissingRelic"
+              },
+              {
+                "key": "TheRelicIsMissing"
+              }
+            ]
+          },
+          {
+            "type": "ChooseKey",
+            "key": "$theForgottenAge.settings.alejandrosFate",
+            "content": [
+              {
+                "key": "TheInvestigatorsRescuedAlejandro"
+              },
+              {
+                "key": "AlejandroIsMissing"
+              }
+            ]
+          },
+          {
+            "type": "ChooseKey",
+            "key": "$theForgottenAge.settings.ichtacasTrust",
+            "content": [
+              {
+                "key": "TheInvestigatorsForgedABondWithIchtaca"
+              },
+              {
+                "key": "IchtacaIsInTheDark"
+              }
+            ]
+          },
+          {
+            "type": "SetKey",
+            "key": "$theForgottenAge.key.theInvestigatorsRecruitedTheHelpOfAnotherExpedition",
+            "ckey": "TheInvestigatorsRecruitedTheHelpOfAnotherExpedition"
+          },
+          {
+            "type": "SetKey",
+            "key": "$theForgottenAge.key.youAreForgingYourOwnWay",
+            "ckey": "YouAreForgingYourOwnWay"
+          }
+        ]
+      },
+      {
+        "key": "The Boundary Beyond",
+        "scenarioId": "04161",
+        "settings": [
+          {
+            "type": "ChooseNum",
+            "key": "PathsAreKnownToYou",
+            "ckey": "PathsAreKnownToYou",
+            "min": 0,
+            "max": 5
+          },
+          {
+            "type": "SetKey",
+            "key": "$theForgottenAge.key.ichtacaHasConfidenceInYou",
+            "ckey": "IchtacaHasConfidenceInYou"
+          }
+        ]
+      },
+      {
+        "key": "Interlude II: The Jungle Watches",
+        "settings": [
+          {
+            "type": "SetKey",
+            "key": "$theForgottenAge.key.theInvestigatorsMappedOutTheWayForward",
+            "ckey": "TheInvestigatorsMappedOutTheWayForward"
+          },
+          {
+            "type": "SetKey",
+            "key": "$theForgottenAge.key.ichtacasFaithIsRestored",
+            "ckey": "IchtacasFaithIsRestored"
+          }
+        ]
+      },
+      {
+        "key": "Heart of the Elders, Part 1",
+        "scenarioId": "04205a",
+        "settings": []
+      },
+      {
+        "key": "Heart of the Elders, Part 2",
+        "scenarioId": "04205b",
+        "settings": []
+      },
+      {
+        "key": "The City of Archives",
+        "scenarioId": "04237",
+        "settings": [
+          {
+            "type": "ChooseKey",
+            "key": "$theForgottenAge.settings.theYithians",
+            "content": [
+              {
+                "key": "TheInvestigatorsCooperatedWithTheYithians"
+              },
+              {
+                "key": "TheInvestigatorsResistedCaptivity"
+              }
+            ]
+          },
+          {
+            "type": "ChooseKey",
+            "key": "$theForgottenAge.settings.theProcess",
+            "content": [
+              {
+                "key": "TheInvestigatorsHadTheirMemoriesExpunged"
+              },
+              {
+                "key": "TheProcessWasPerfected"
+              },
+              {
+                "key": "TheProcessWasSuccessful"
+              },
+              {
+                "key": "TheProcessBackfired"
+              },
+              {
+                "key": "TheProcessBackfiredSpectacularly"
+              }
+            ]
+          },
+          {
+            "type": "InvestigatorMetaFlag",
+            "key": "$theForgottenAge.settings.yithianBodies",
+            "metaKey": "yithians"
+          }
+        ]
+      },
+      {
+        "key": "Interlude III: Alejandro's Memory",
+        "settings": [
+          {
+            "type": "ChooseKey",
+            "key": "$theForgottenAge.settings.alejandrosMemory",
+            "content": [
+              {
+                "key": "AlejandroRemembersEverything"
+              },
+              {
+                "key": "AlejandroIsSetAgainstYou"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "The Depths of Yoth",
+        "scenarioId": "04277",
+        "settings": [
+          {
+            "type": "ChooseKey",
+            "key": "$theForgottenAge.settings.theDepths",
+            "content": [
+              {
+                "key": "TheInvestigatorsFellIntoTheDepths"
+              },
+              {
+                "key": "TheNexusIsNear"
+              }
+            ]
+          },
+          {
+            "type": "SetKey",
+            "key": "$theForgottenAge.key.ichtacaIsSetAgainstYou",
+            "ckey": "IchtacaIsSetAgainstYou"
+          }
+        ]
+      },
+      {
+        "key": "Interlude IV: The Braziers",
+        "settings": [
+          {
+            "type": "ChooseKey",
+            "key": "$theForgottenAge.settings.theBraziers",
+            "content": [
+              {
+                "key": "TheBraziersAreLit"
+              },
+              {
+                "key": "TheBraziersRemainUnlit"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "Shattered Aeons",
+        "scenarioId": "04314",
+        "settings": []
+      },
+      {
+        "key": "Turn Back Time",
+        "scenarioId": "04344",
+        "settings": []
+      }
+    ]
   },
   {
     "id": "05",
@@ -2434,7 +3644,429 @@
         "AutoFail",
         "ElderSign"
       ]
-    }
+    },
+    "settings": [
+      {
+        "key": "The Pit of Despair",
+        "scenarioId": "07041",
+        "settings": [
+          {
+            "type": "SetRecordable",
+            "key": "$theInnsmouthConspiracy.memoriesRecovered.aMeetingWithThomasDawson",
+            "ckey": "MemoriesRecovered",
+            "recordable": "RecordableMemory",
+            "content": "AMeetingWithThomasDawson"
+          },
+          {
+            "type": "SetRecordable",
+            "key": "$theInnsmouthConspiracy.memoriesRecovered.aBattleWithAHorrifyingDevil",
+            "ckey": "MemoriesRecovered",
+            "recordable": "RecordableMemory",
+            "content": "ABattleWithAHorrifyingDevil"
+          },
+          {
+            "type": "SetRecordable",
+            "key": "$theInnsmouthConspiracy.memoriesRecovered.aDecisionToStickTogether",
+            "ckey": "MemoriesRecovered",
+            "recordable": "RecordableMemory",
+            "content": "ADecisionToStickTogether"
+          },
+          {
+            "type": "SetRecordable",
+            "key": "$theInnsmouthConspiracy.memoriesRecovered.anEncounterWithASecretCult",
+            "ckey": "MemoriesRecovered",
+            "recordable": "RecordableMemory",
+            "content": "AnEncounterWithASecretCult"
+          }
+        ]
+      },
+      {
+        "key": "The Vanishing of Elina Harper",
+        "scenarioId": "07056",
+        "settings": [
+          {
+            "type": "ChooseKey",
+            "key": "$theInnsmouthConspiracy.settings.theMission",
+            "content": [
+              {
+                "key": "TheMissionWasSuccessful"
+              },
+              {
+                "key": "TheMissionFailed"
+              }
+            ]
+          },
+          {
+            "type": "CircleRecordable",
+            "key": "$theInnsmouthConspiracy.settings.theKidnapper",
+            "ckey": "PossibleSuspects",
+            "recordable": "RecordableGeneric",
+            "content": [
+              {
+                "key": "$theInnsmouthConspiracy.possibleSuspects.brianBurnham",
+                "content": "BrianBurnham"
+              },
+              {
+                "key": "$theInnsmouthConspiracy.possibleSuspects.barnabasMarsh",
+                "content": "BarnabasMarsh"
+              },
+              {
+                "key": "$theInnsmouthConspiracy.possibleSuspects.otheraGilman",
+                "content": "OtheraGilman"
+              },
+              {
+                "key": "$theInnsmouthConspiracy.possibleSuspects.zadokAllen",
+                "content": "ZadokAllen"
+              },
+              {
+                "key": "$theInnsmouthConspiracy.possibleSuspects.joyceLittle",
+                "content": "JoyceLittle"
+              },
+              {
+                "key": "$theInnsmouthConspiracy.possibleSuspects.robertFriendly",
+                "content": "RobertFriendly"
+              }
+            ]
+          },
+          {
+            "type": "CircleRecordable",
+            "key": "$theInnsmouthConspiracy.settings.theHideout",
+            "ckey": "PossibleHideouts",
+            "recordable": "RecordableGeneric",
+            "content": [
+              {
+                "key": "$theInnsmouthConspiracy.possibleHideouts.innsmouthJail",
+                "content": "InnsmouthJail"
+              },
+              {
+                "key": "$theInnsmouthConspiracy.possibleHideouts.shorewardSlums",
+                "content": "ShorewardSlums"
+              },
+              {
+                "key": "$theInnsmouthConspiracy.possibleHideouts.sawboneAlley",
+                "content": "SawboneAlley"
+              },
+              {
+                "key": "$theInnsmouthConspiracy.possibleHideouts.theHouseOnWaterStreet",
+                "content": "TheHouseOnWaterStreet"
+              },
+              {
+                "key": "$theInnsmouthConspiracy.possibleHideouts.esotericOrderOfDagon",
+                "content": "EsotericOrderOfDagon"
+              },
+              {
+                "key": "$theInnsmouthConspiracy.possibleHideouts.newChurchGreen",
+                "content": "NewChurchGreen"
+              }
+            ]
+          },
+          {
+            "type": "Record",
+            "key": "$theInnsmouthConspiracy.key.outForBlood",
+            "ckey": "OutForBlood",
+            "recordable": "RecordableGeneric",
+            "content": [
+              {
+                "key": "$theInnsmouthConspiracy.possibleSuspects.brianBurnham",
+                "content": "BrianBurnham"
+              },
+              {
+                "key": "$theInnsmouthConspiracy.possibleSuspects.barnabasMarsh",
+                "content": "BarnabasMarsh"
+              },
+              {
+                "key": "$theInnsmouthConspiracy.possibleSuspects.otheraGilman",
+                "content": "OtheraGilman"
+              },
+              {
+                "key": "$theInnsmouthConspiracy.possibleSuspects.zadokAllen",
+                "content": "ZadokAllen"
+              },
+              {
+                "key": "$theInnsmouthConspiracy.possibleSuspects.joyceLittle",
+                "content": "JoyceLittle"
+              },
+              {
+                "key": "$theInnsmouthConspiracy.possibleSuspects.robertFriendly",
+                "content": "RobertFriendly"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "In Too Deep",
+        "scenarioId": "07123",
+        "settings": [
+          {
+            "type": "SetKey",
+            "key": "$theInnsmouthConspiracy.key.theInvestigatorsMadeItSafelyToTheirVehicles",
+            "ckey": "TheInvestigatorsMadeItSafelyToTheirVehicles",
+            "ifRecorded": [
+              {
+                "type": "not",
+                "content": {
+                  "type": "key",
+                  "key": "InnsmouthWasConsumedByTheRisingTide"
+                }
+              }
+            ]
+          },
+          {
+            "type": "SetKey",
+            "key": "$theInnsmouthConspiracy.key.innsmouthWasConsumedByTheRisingTide",
+            "ckey": "InnsmouthWasConsumedByTheRisingTide",
+            "ifRecorded": [
+              {
+                "type": "not",
+                "content": {
+                  "type": "key",
+                  "key": "TheInvestigatorsMadeItSafelyToTheirVehicles"
+                }
+              }
+            ]
+          },
+          {
+            "type": "SetRecordable",
+            "key": "$theInnsmouthConspiracy.memoriesRecovered.aDealWithJoeSargent",
+            "ckey": "MemoriesRecovered",
+            "recordable": "RecordableMemory",
+            "content": "ADealWithJoeSargent"
+          },
+          {
+            "type": "SetRecordable",
+            "key": "$theInnsmouthConspiracy.memoriesRecovered.aFollowedLead",
+            "ckey": "MemoriesRecovered",
+            "recordable": "RecordableMemory",
+            "content": "AFollowedLead"
+          },
+          {
+            "type": "SetRecordable",
+            "key": "$theInnsmouthConspiracy.memoriesRecovered.anIntervention",
+            "ckey": "MemoriesRecovered",
+            "recordable": "RecordableMemory",
+            "content": "AnIntervention"
+          },
+          {
+            "type": "SetRecordable",
+            "key": "$theInnsmouthConspiracy.memoriesRecovered.aJailbreak",
+            "ckey": "MemoriesRecovered",
+            "recordable": "RecordableMemory",
+            "content": "AJailbreak"
+          }
+        ]
+      },
+      {
+        "key": "Devil Reef",
+        "scenarioId": "07163",
+        "settings": [
+          {
+            "type": "SetKey",
+            "key": "$theInnsmouthConspiracy.key.theTerrorOfDevilReefIsStillAlive",
+            "ckey": "TheTerrorOfDevilReefIsStillAlive",
+            "ifRecorded": [
+              {
+                "type": "not",
+                "content": {
+                  "type": "key",
+                  "key": "TheTerrorOfDevilReefIsDead"
+                }
+              }
+            ]
+          },
+          {
+            "type": "SetKey",
+            "key": "$theInnsmouthConspiracy.key.theTerrorOfDevilReefIsDead",
+            "ckey": "TheTerrorOfDevilReefIsDead",
+            "ifRecorded": [
+              {
+                "type": "not",
+                "content": {
+                  "type": "key",
+                  "key": "TheTerrorOfDevilReefIsStillAlive"
+                }
+              }
+            ]
+          },
+          {
+            "type": "SetKey",
+            "key": "$theInnsmouthConspiracy.key.theTideHasGrownStronger",
+            "ckey": "TheTideHasGrownStronger"
+          },
+          {
+            "type": "SetRecordable",
+            "key": "$theInnsmouthConspiracy.memoriesRecovered.discoveryOfAStrangeIdol",
+            "ckey": "MemoriesRecovered",
+            "recordable": "RecordableMemory",
+            "content": "DiscoveryOfAStrangeIdol"
+          },
+          {
+            "type": "SetRecordable",
+            "key": "$theInnsmouthConspiracy.memoriesRecovered.discoveryOfAnUnholyMantle",
+            "ckey": "MemoriesRecovered",
+            "recordable": "RecordableMemory",
+            "content": "DiscoveryOfAnUnholyMantle"
+          },
+          {
+            "type": "SetRecordable",
+            "key": "$theInnsmouthConspiracy.memoriesRecovered.discoveryOfAMysticalRelic",
+            "ckey": "MemoriesRecovered",
+            "recordable": "RecordableMemory",
+            "content": "DiscoveryOfAMysticalRelic"
+          }
+        ]
+      },
+      {
+        "key": "Interlude III: The Lighthouse",
+        "settings": [
+          {
+            "type": "SetKey",
+            "key": "$theInnsmouthConspiracy.key.theIdolWasBroughtToTheLighthouse",
+            "ckey": "TheIdolWasBroughtToTheLighthouse"
+          },
+          {
+            "type": "SetKey",
+            "key": "$theInnsmouthConspiracy.key.theMantleWasBroughtToTheLighthouse",
+            "ckey": "TheMantleWasBroughtToTheLighthouse"
+          },
+          {
+            "type": "SetKey",
+            "key": "$theInnsmouthConspiracy.key.theHeaddressWasBroughtToTheLighthouse",
+            "ckey": "TheHeaddressWasBroughtToTheLighthouse"
+          }
+        ]
+      },
+      {
+        "key": "Horror in High Gear",
+        "scenarioId": "07198",
+        "settings": [
+          {
+            "type": "ChooseKey",
+            "key": "$theInnsmouthConspiracy.settings.falconPoint",
+            "content": [
+              {
+                "key": "TheInvestigatorsReachedFalconPointBeforeSunrise"
+              },
+              {
+                "key": "TheInvestigatorsReachedFalconPointAfterSunrise"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "A Light in the Fog",
+        "scenarioId": "07231",
+        "settings": [
+          {
+            "type": "SetKey",
+            "key": "$theInnsmouthConspiracy.key.theInvestigatorsPossessAMapOfYhaNthlei",
+            "ckey": "TheInvestigatorsPossessAMapOfYhaNthlei"
+          },
+          {
+            "type": "SetKey",
+            "key": "$theInnsmouthConspiracy.key.theInvestigatorsPossessTheKeyToYhaNthlei",
+            "ckey": "TheInvestigatorsPossessTheKeyToYhaNthlei"
+          },
+          {
+            "type": "SetRecordable",
+            "key": "$theInnsmouthConspiracy.memoriesRecovered.aConversationWithMrMoore",
+            "ckey": "MemoriesRecovered",
+            "recordable": "RecordableMemory",
+            "content": "AConversationWithMrMoore"
+          },
+          {
+            "type": "SetRecordable",
+            "key": "$theInnsmouthConspiracy.memoriesRecovered.theLifecycleOfADeepOne",
+            "ckey": "MemoriesRecovered",
+            "recordable": "RecordableMemory",
+            "content": "TheLifecycleOfADeepOne"
+          }
+        ]
+      },
+      {
+        "key": "The Lair of Dagon",
+        "scenarioId": "07274",
+        "settings": [
+          {
+            "type": "SetKey",
+            "key": "$theInnsmouthConspiracy.key.dagonHasAwakened",
+            "ckey": "DagonHasAwakened",
+            "ifRecorded": [
+              {
+                "type": "not",
+                "content": {
+                  "type": "key",
+                  "key": "DagonStillSlumbers"
+                }
+              }
+            ]
+          },
+          {
+            "type": "SetKey",
+            "key": "$theInnsmouthConspiracy.key.dagonStillSlumbers",
+            "ckey": "DagonStillSlumbers",
+            "ifRecorded": [
+              {
+                "type": "not",
+                "content": {
+                  "type": "key",
+                  "key": "DagonHasAwakened"
+                }
+              }
+            ]
+          },
+          {
+            "type": "SetKey",
+            "key": "$theInnsmouthConspiracy.key.theOrdersRitualWasDisrupted",
+            "ckey": "TheOrdersRitualWasDisrupted",
+            "ifRecorded": [
+              {
+                "type": "not",
+                "content": {
+                  "type": "key",
+                  "key": "DagonHasAwakened"
+                }
+              }
+            ]
+          },
+          {
+            "type": "SetKey",
+            "key": "$theInnsmouthConspiracy.key.theGatekeeperHasBeenDefeated",
+            "ckey": "TheGatekeeperHasBeenDefeated",
+            "ifRecorded": [
+              {
+                "type": "not",
+                "content": {
+                  "type": "key",
+                  "key": "DagonHasAwakened"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "Interlude IV: Y'ha-nthlei",
+        "settings": [
+          {
+            "type": "SetKey",
+            "key": "$theInnsmouthConspiracy.key.theGuardianOfYhanthleiIsDispatched",
+            "ckey": "TheGuardianOfYhanthleiIsDispatched"
+          },
+          {
+            "type": "SetKey",
+            "key": "$theInnsmouthConspiracy.key.theGatewayToYhanthleiRecognizesYouAsTheRightfulKeeper",
+            "ckey": "TheGatewayToYhanthleiRecognizesYouAsTheRightfulKeeper"
+          }
+        ]
+      },
+      {
+        "key": "Into the Maelstrom",
+        "scenarioId": "07311",
+        "settings": []
+      }
+    ]
   },
   {
     "id": "08",
@@ -2770,7 +4402,442 @@
         "AutoFail",
         "ElderSign"
       ]
-    }
+    },
+    "settings": [
+      {
+        "key": "One Last Job",
+        "scenarioId": "11501",
+        "settings": [
+          {
+            "type": "ChooseKey",
+            "key": "$theDrownedCity.settings.theBet",
+            "content": [
+              {
+                "key": "RubyWonTheBet"
+              },
+              {
+                "key": "RubyLostTheBet"
+              }
+            ]
+          },
+          {
+            "type": "SetKey",
+            "key": "$theDrownedCity.key.theInvestigatorsDiscoveredAnAlienLanguage",
+            "ckey": "TheInvestigatorsDiscoveredAnAlienLanguage"
+          }
+        ]
+      },
+      {
+        "key": "Interlude I: An Offer You Can't Refuse",
+        "settings": [
+          {
+            "type": "SetKey",
+            "key": "$theDrownedCity.key.walkInFaith",
+            "ckey": "WalkInFaith"
+          },
+          {
+            "type": "SetKey",
+            "key": "$theDrownedCity.key.toeTheLine",
+            "ckey": "ToeTheLine"
+          },
+          {
+            "type": "SetKey",
+            "key": "$theDrownedCity.key.noPlaceLikeHome",
+            "ckey": "NoPlaceLikeHome"
+          },
+          {
+            "type": "SetKey",
+            "key": "$theDrownedCity.key.goodMoney",
+            "ckey": "GoodMoney"
+          },
+          {
+            "type": "SetKey",
+            "key": "$theDrownedCity.key.doNoHarm",
+            "ckey": "DoNoHarm"
+          },
+          {
+            "type": "SetKey",
+            "key": "$theDrownedCity.key.proveYourWorth",
+            "ckey": "ProveYourWorth"
+          },
+          {
+            "type": "SetKey",
+            "key": "$theDrownedCity.key.dreamsOfDestruction",
+            "ckey": "DreamsOfDestruction"
+          },
+          {
+            "type": "SetKey",
+            "key": "$theDrownedCity.key.plumbTheDepths",
+            "ckey": "PlumbTheDepths"
+          }
+        ]
+      },
+      {
+        "key": "Interlude II: Expedition to R'lyeh",
+        "settings": [
+          {
+            "type": "ChooseKey",
+            "key": "$theDrownedCity.settings.theRoute",
+            "content": [
+              {
+                "key": "TheExpeditionHeadedWest"
+              },
+              {
+                "key": "TheExpeditionHeadedEast"
+              }
+            ]
+          },
+          {
+            "type": "CrossOut",
+            "key": "RlyehMap",
+            "ckey": "RlyehMap",
+            "recordable": "RecordableGeneric",
+            "content": [
+              {
+                "key": "$theDrownedCity.rlyehMap.rlyehWesternWall",
+                "content": "RlyehWesternWall"
+              },
+              {
+                "key": "$theDrownedCity.rlyehMap.rlyehDrownedQuarter",
+                "content": "RlyehDrownedQuarter"
+              },
+              {
+                "key": "$theDrownedCity.rlyehMap.rlyehApiary",
+                "content": "RlyehApiary"
+              },
+              {
+                "key": "$theDrownedCity.rlyehMap.rlyehGrandVault",
+                "content": "RlyehGrandVault"
+              },
+              {
+                "key": "$theDrownedCity.rlyehMap.rlyehCourtOfTheAncients",
+                "content": "RlyehCourtOfTheAncients"
+              },
+              {
+                "key": "$theDrownedCity.rlyehMap.rlyehObsidianCanyons",
+                "content": "RlyehObsidianCanyons"
+              },
+              {
+                "key": "$theDrownedCity.rlyehMap.rlyehSepulchreOfTheSleeper",
+                "content": "RlyehSepulchreOfTheSleeper"
+              }
+            ]
+          },
+          {
+            "type": "Record",
+            "key": "$theDrownedCity.key.discoveredGlyphs",
+            "ckey": "DiscoveredGlyphs",
+            "recordable": "RecordableGeneric",
+            "content": [
+              {
+                "key": "A",
+                "content": "A"
+              },
+              {
+                "key": "B",
+                "content": "B"
+              },
+              {
+                "key": "C",
+                "content": "C"
+              },
+              {
+                "key": "D",
+                "content": "D"
+              },
+              {
+                "key": "E",
+                "content": "E"
+              },
+              {
+                "key": "F",
+                "content": "F"
+              },
+              {
+                "key": "G",
+                "content": "G"
+              },
+              {
+                "key": "H",
+                "content": "H"
+              },
+              {
+                "key": "I",
+                "content": "I"
+              },
+              {
+                "key": "J",
+                "content": "J"
+              },
+              {
+                "key": "K",
+                "content": "K"
+              },
+              {
+                "key": "L",
+                "content": "L"
+              },
+              {
+                "key": "M",
+                "content": "M"
+              },
+              {
+                "key": "N",
+                "content": "N"
+              },
+              {
+                "key": "O",
+                "content": "O"
+              },
+              {
+                "key": "P",
+                "content": "P"
+              },
+              {
+                "key": "Q",
+                "content": "Q"
+              },
+              {
+                "key": "R",
+                "content": "R"
+              },
+              {
+                "key": "S",
+                "content": "S"
+              },
+              {
+                "key": "T",
+                "content": "T"
+              },
+              {
+                "key": "U",
+                "content": "U"
+              },
+              {
+                "key": "V",
+                "content": "V"
+              },
+              {
+                "key": "W",
+                "content": "W"
+              },
+              {
+                "key": "X",
+                "content": "X"
+              },
+              {
+                "key": "Y",
+                "content": "Y"
+              },
+              {
+                "key": "Z",
+                "content": "Z"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "The Western Wall",
+        "scenarioId": "11517",
+        "settings": [
+          {
+            "type": "ChooseKey",
+            "key": "$theDrownedCity.settings.thePilgrim",
+            "content": [
+              {
+                "key": "TheExpeditionHelpedThePilgrim"
+              },
+              {
+                "key": "TheExpeditionLeftThePilgrim"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "The Drowned Quarter",
+        "scenarioId": "11536",
+        "settings": [
+          {
+            "type": "SetKey",
+            "key": "$theDrownedCity.key.barrierNode",
+            "ckey": "BarrierNode",
+            "ifRecorded": [
+              {
+                "type": "not",
+                "content": {
+                  "type": "key",
+                  "key": "ThePowerWasDiverted"
+                }
+              }
+            ]
+          },
+          {
+            "type": "SetKey",
+            "key": "$theDrownedCity.key.thePowerWasDiverted",
+            "ckey": "ThePowerWasDiverted",
+            "ifRecorded": [
+              {
+                "type": "not",
+                "content": {
+                  "type": "key",
+                  "key": "BarrierNode"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "The Apiary",
+        "scenarioId": "11553",
+        "settings": [
+          {
+            "type": "SetKey",
+            "key": "$theDrownedCity.key.thePilgrimsWereSaved",
+            "ckey": "ThePilgrimsWereSaved",
+            "ifRecorded": [
+              {
+                "type": "not",
+                "content": {
+                  "type": "key",
+                  "key": "ThePilgrimsWereDevoured"
+                }
+              },
+              {
+                "type": "not",
+                "content": {
+                  "type": "key",
+                  "key": "TheInvestigatorsExterminatedTheAlienParasites"
+                }
+              }
+            ]
+          },
+          {
+            "type": "SetKey",
+            "key": "$theDrownedCity.key.thePilgrimsWereDevoured",
+            "ckey": "ThePilgrimsWereDevoured",
+            "ifRecorded": [
+              {
+                "type": "not",
+                "content": {
+                  "type": "key",
+                  "key": "ThePilgrimsWereSaved"
+                }
+              },
+              {
+                "type": "not",
+                "content": {
+                  "type": "key",
+                  "key": "TheInvestigatorsExterminatedTheAlienParasites"
+                }
+              }
+            ]
+          },
+          {
+            "type": "SetKey",
+            "key": "$theDrownedCity.key.theInvestigatorsExterminatedTheAlienParasites",
+            "ckey": "TheInvestigatorsExterminatedTheAlienParasites",
+            "ifRecorded": [
+              {
+                "type": "not",
+                "content": {
+                  "type": "key",
+                  "key": "ThePilgrimsWereSaved"
+                }
+              },
+              {
+                "type": "not",
+                "content": {
+                  "type": "key",
+                  "key": "ThePilgrimsWereDevoured"
+                }
+              }
+            ]
+          },
+          {
+            "type": "SetKey",
+            "key": "$theDrownedCity.key.grislyMask",
+            "ckey": "GrislyMask"
+          }
+        ]
+      },
+      {
+        "key": "The Grand Vault",
+        "scenarioId": "11587",
+        "settings": [
+          {
+            "type": "SetKey",
+            "key": "$theDrownedCity.key.tidalTablet",
+            "ckey": "TidalTablet"
+          },
+          {
+            "type": "SetKey",
+            "key": "$theDrownedCity.key.theCreatureWasDefeated",
+            "ckey": "TheCreatureWasDefeated"
+          },
+          {
+            "type": "SetKey",
+            "key": "$theDrownedCity.key.theInnerSanctumWasUnsealed",
+            "ckey": "TheInnerSanctumWasUnsealed"
+          }
+        ]
+      },
+      {
+        "key": "Court of the Ancients",
+        "scenarioId": "11612",
+        "settings": [
+          {
+            "type": "SetKey",
+            "key": "$theDrownedCity.key.shardOfYchlecht",
+            "ckey": "ShardOfYchlecht"
+          }
+        ]
+      },
+      {
+        "key": "Obsidian Canyons",
+        "scenarioId": "11639",
+        "settings": [
+          {
+            "type": "SetKey",
+            "key": "$theDrownedCity.key.obsidianClaw",
+            "ckey": "ObsidianClaw"
+          }
+        ]
+      },
+      {
+        "key": "Sepulchre of the Sleeper",
+        "scenarioId": "11673",
+        "settings": []
+      },
+      {
+        "key": "Interlude III: The Awakening",
+        "settings": [
+          {
+            "type": "SetKey",
+            "key": "$theDrownedCity.key.theInvestigatorsDidNotConfrontTheNightmare",
+            "ckey": "TheInvestigatorsDidNotConfrontTheNightmare"
+          }
+        ]
+      },
+      {
+        "key": "The Doom of Arkham Part I",
+        "scenarioId": "11682",
+        "settings": [
+          {
+            "type": "SetKey",
+            "key": "$theDrownedCity.key.horrorInClay",
+            "ckey": "HorrorInClay"
+          }
+        ]
+      },
+      {
+        "key": "The Doom of Arkham Part II",
+        "scenarioId": "11688a",
+        "settings": []
+      }
+    ]
   },
   {
     "id": "12",
@@ -2851,7 +4918,153 @@
         "AutoFail",
         "ElderSign"
       ]
-    }
+    },
+    "settings": [
+      {
+        "key": "Spreading Flames",
+        "scenarioId": "12105",
+        "settings": [
+          {
+            "type": "ChooseKey",
+            "key": "$brethrenOfAsh.settings.miskatonicUniversity",
+            "content": [
+              {
+                "key": "InvestigatorsSavedMiskatonicUniversity"
+              },
+              {
+                "key": "MiskatonicUniversityBurned"
+              }
+            ]
+          },
+          {
+            "type": "ForceKey",
+            "key": "InvestigatorsDefeatedTheirMaskedPursuer",
+            "ifRecorded": [
+              {
+                "type": "key",
+                "key": "InvestigatorsSavedMiskatonicUniversity"
+              }
+            ]
+          },
+          {
+            "type": "SetKey",
+            "key": "$brethrenOfAsh.key.investigatorsDefeatedTheirMaskedPursuer",
+            "ckey": "InvestigatorsDefeatedTheirMaskedPursuer",
+            "ifRecorded": [
+              {
+                "type": "key",
+                "key": "MiskatonicUniversityBurned"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "Smoke and Mirrors",
+        "scenarioId": "12133",
+        "settings": [
+          {
+            "type": "ChooseKey",
+            "key": "$brethrenOfAsh.settings.theSearch",
+            "content": [
+              {
+                "key": "InvestigatorsDiscoveredTheCultsWhereabouts"
+              },
+              {
+                "key": "InvestigatorsFailedInTheirSearch"
+              }
+            ]
+          },
+          {
+            "type": "ChooseRecordable",
+            "key": "$brethrenOfAsh.key.servantOfElokoss",
+            "ckey": "ServantOfElokoss",
+            "recordable": "RecordableCardCode",
+            "content": [
+              {
+                "key": "$brethrenOfAsh.settings.servants.davidRenfield",
+                "content": "12139"
+              },
+              {
+                "key": "$brethrenOfAsh.settings.servants.corneliaAkely",
+                "content": "12140"
+              },
+              {
+                "key": "$brethrenOfAsh.settings.servants.naomiOBannion",
+                "content": "12141"
+              },
+              {
+                "key": "$brethrenOfAsh.settings.servants.sgtEarlMonroe",
+                "content": "12142"
+              },
+              {
+                "key": "$brethrenOfAsh.settings.servants.abigailForeman",
+                "content": "12143"
+              },
+              {
+                "key": "$brethrenOfAsh.settings.servants.margaretLiu",
+                "content": "12144"
+              }
+            ]
+          },
+          {
+            "type": "SetKey",
+            "key": "$brethrenOfAsh.key.investigatorsKilledTheServantOfFlame",
+            "ckey": "InvestigatorsKilledTheServantOfFlame",
+            "ifRecorded": [
+              {
+                "type": "not",
+                "content": {
+                  "type": "key",
+                  "key": "TheServantOfFlameEscaped"
+                }
+              }
+            ]
+          },
+          {
+            "type": "SetKey",
+            "key": "$brethrenOfAsh.key.theServantOfFlameEscaped",
+            "ckey": "TheServantOfFlameEscaped",
+            "ifRecorded": [
+              {
+                "type": "not",
+                "content": {
+                  "type": "key",
+                  "key": "InvestigatorsKilledTheServantOfFlame"
+                }
+              }
+            ]
+          },
+          {
+            "type": "SetKey",
+            "key": "$brethrenOfAsh.key.investigatorsScouredArkhamForAnswers",
+            "ckey": "InvestigatorsScouredArkhamForAnswers",
+            "ifRecorded": [
+              {
+                "type": "key",
+                "key": "InvestigatorsDiscoveredTheCultsWhereabouts"
+              }
+            ]
+          },
+          {
+            "type": "SetKey",
+            "key": "$brethrenOfAsh.key.investigatorsStirredUpTrouble",
+            "ckey": "InvestigatorsStirredUpTrouble",
+            "ifRecorded": [
+              {
+                "type": "key",
+                "key": "InvestigatorsDiscoveredTheCultsWhereabouts"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "Queen of Ash",
+        "scenarioId": "12168",
+        "settings": []
+      }
+    ]
   },
   {
     "id": "13",
@@ -2936,6 +5149,129 @@
         "BloodToken",
         "BloodToken"
       ]
-    }
+    },
+    "settings": [
+      {
+        "key": "River of Blood",
+        "scenarioId": "13001",
+        "settings": [
+          {
+            "type": "ChooseKey",
+            "key": "$childrenOfBlood.settings.juliaStern",
+            "content": [
+              {
+                "key": "InvestigatorsSparedJuliaStern"
+              },
+              {
+                "key": "InvestigatorsKilledJuliaStern"
+              },
+              {
+                "key": "InvestigatorsFailedToStopJuliaStern"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "New Horizons",
+        "scenarioId": "13031",
+        "settings": [
+          {
+            "type": "ChooseOption",
+            "key": "$childrenOfBlood.settings.newHorizons.title",
+            "content": [
+              {
+                "key": "$childrenOfBlood.settings.newHorizons.noResolution"
+              },
+              {
+                "key": "$childrenOfBlood.settings.newHorizons.searchIncompleteAlive"
+              },
+              {
+                "key": "$childrenOfBlood.settings.newHorizons.searchCompleteAlive"
+              },
+              {
+                "key": "$childrenOfBlood.settings.newHorizons.searchCompleteDefeated"
+              },
+              {
+                "key": "$childrenOfBlood.settings.newHorizons.cultsMercy"
+              }
+            ]
+          },
+          {
+            "type": "ForceKey",
+            "key": "InvestigatorsDidNotCompleteTheirSearch",
+            "ifRecorded": [
+              {
+                "type": "option",
+                "key": "$childrenOfBlood.settings.newHorizons.searchIncompleteAlive"
+              }
+            ]
+          },
+          {
+            "type": "ForceKey",
+            "key": "InvestigatorsCompletedTheirSearch",
+            "ifRecorded": [
+              {
+                "type": "or",
+                "content": [
+                  {
+                    "type": "option",
+                    "key": "$childrenOfBlood.settings.newHorizons.searchCompleteAlive"
+                  },
+                  {
+                    "type": "option",
+                    "key": "$childrenOfBlood.settings.newHorizons.searchCompleteDefeated"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "ForceKey",
+            "key": "InvestigatorsLeftZburamoarteAlive",
+            "ifRecorded": [
+              {
+                "type": "or",
+                "content": [
+                  {
+                    "type": "option",
+                    "key": "$childrenOfBlood.settings.newHorizons.searchIncompleteAlive"
+                  },
+                  {
+                    "type": "option",
+                    "key": "$childrenOfBlood.settings.newHorizons.searchCompleteAlive"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "type": "ForceKey",
+            "key": "InvestigatorsDefeatedZburamoarte",
+            "ifRecorded": [
+              {
+                "type": "option",
+                "key": "$childrenOfBlood.settings.newHorizons.searchCompleteDefeated"
+              }
+            ]
+          },
+          {
+            "type": "ForceKey",
+            "key": "InvestigatorsWereLeftToTheCultsMercy",
+            "ifRecorded": [
+              {
+                "type": "option",
+                "key": "$childrenOfBlood.settings.newHorizons.cultsMercy"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "Blood Money",
+        "scenarioId": "13068",
+        "settings": []
+      }
+    ]
   }
 ]

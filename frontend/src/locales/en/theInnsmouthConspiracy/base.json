@@ -228,5 +228,13 @@
     "theRichesOfTheDeepAreLostForeverButAtWhatCost": "The Riches of the Deep are Lost Forever... but at what cost?",
     "theDeepOnesHaveFloodedTheEarth": "The Deep Ones Have Flooded the Earth",
     "theHorribleTruth": "The Horrible Truth"
+  },
+  "settings": {
+    "theMission": "Agent Harper's mission",
+    "theKidnapper": "The kidnapper",
+    "theHideout": "The hideout",
+    "innsmouth": "Innsmouth",
+    "falconPoint": "Falcon Point",
+    "dagon": "Dagon"
   }
 }

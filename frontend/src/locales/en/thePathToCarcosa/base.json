@@ -24,8 +24,12 @@
     "2": "Lost Soul"
   },
   "label": {
-    "doubt": "Doubt",
-    "conviction": "Conviction"
+    "gainAdditionalXp": "Choose {name} to gain 1 additional XP",
+    "youngPsychopath": {
+      "fight": "Young Psycopath gets +3 fight until the end of the investigation phase"
+    },
+    "conviction": "Conviction",
+    "doubt": "Doubt"
   },
   "key": {
     "theStrangerIsOnToYou": "The Stranger is on to you",
@@ -81,14 +85,6 @@
       "bonus": "Clues that were on the act deck when the game ended"
     }
   },
-  "label": {
-    "gainAdditionalXp": "Choose {name} to gain 1 additional XP",
-    "youngPsychopath": {
-      "fight": "Young Psycopath gets +3 fight until the end of the investigation phase"
-    },
-    "conviction": "Conviction",
-    "doubt": "Doubt"
-  },
   "interlude1": {
     "title": "Interlude I: Lunacy’s Reward",
     "body": "<ul><li>The investigators must decide (choose one):<ul><li><p>Things seem to have calmed down. Perhaps we should go back inside and investigate further.</p><p class='basic'>Proceed to _Lunacy’s Reward 1_.</p></li><li><p>I don’t trust this place one bit. Let’s block the door and get the hell out of here!</p><p class='basic'>Proceed to _Lunacy’s Reward 2_.</p></li><li><p>If these people are allowed to live, these horrors will only repeat themselves. We have to put an end to this. We have to kill them.</p><p class='basic'>Proceed to _Lunacy’s Reward 3_.</p></li></ul></li></ul>",
@@ -120,5 +116,20 @@
   "epilogue": {
     "title": "Epilogue",
     "body": "<p class='basic'>_Read the following only if the investigators won the campaign._</p><p class='basic'>Check Campaign Log. If at least one investigator was possessed, _only those investigators_ read this epilogue. Do not read it out loud unless all investigators were possessed.</p><p>It has taken months of preparation, but you are finally ready to unveil your latest work to the world. Gathering financial investments was your first task, of course. That hadn’t taken too long given the connections you’d made during your stay in Paris. You have been assured that the cast assembled is the finest that money could afford, but still you strive to make everything perfect. It must be perfect. The story must be told, so that the world knows. You’ve heard the troupe whisper behind your back: the remarks about your bizarre passion, the concern about your piercing yellow eyes. It matters not to you. All you care about is the performance. The pronunciation of the words. The melody of Cassilda’s song. The design of the Stranger’s mask.</p><p>This would be the greatest performance of The King in Yellow ever.</p>"
+  },
+  "settings": {
+    "theDinnerParty": "The dinner party",
+    "theOnyxClasp": "The Onyx Clasp",
+    "theAsylum": "The asylum",
+    "danielsWarning": "Daniel's warning",
+    "nigel": "Nigel Engram",
+    "thePath": "The path to Carcosa",
+    "vips": {
+      "constanceDumaine": "Constance Dumaine",
+      "jordanPerry": "Jordan Perry",
+      "ishimaruHaruko": "Ishimaru Haruko",
+      "sebastienMoreau": "Sebastien Moreau",
+      "ashleighClarke": "Ashleigh Clarke"
+    }
   }
 }

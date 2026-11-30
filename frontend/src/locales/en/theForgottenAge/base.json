@@ -126,7 +126,6 @@
   },
   "standalone": {
     "paths": "The investigators may choose how many paths are known to you (choose a number between 0 and 5). The more paths are known to you, the quicker and easier the scenario will be."
-
   },
   "prologue": {
     "earthIsNotOurs": {
@@ -140,7 +139,6 @@
       "expeditionLeader": "Choose an Expedition Leader"
     },
     "pickSupplies": "<p class='basic'>As an outcast from academia, funding for Alejandro’s expedition is limited. Each investigator must choose supplies to bring for the expedition. In the Campaign Log, under each investigator’s “Supplies” section, record the supplies that investigator chose to bring. (<em>Note: Provisions and Medicine can be taken more than once by recording their name multiple times and spending the appropriate number of supply points each time.</em>)</p><ul><li><p class='basic'>Each investigator may spend supply points to purchase one or more of the supplies listed below. The number of supply points available to each investigator is based on the number of investigators in the campaign:</p><p class='basic'><strong>1 investigator:</strong> 10 supply points</p><p class='basic'><strong>2 investigators:</strong> 7 supply points each</p><p class='basic'><strong>3 investigators:</strong> 5 supply points each</p><p class='basic'><strong>4 investigators:</strong> 4 supply points each</p></li><li><p class='basic'>The description of each supply below gives some insight into how it might be used during the campaign. Choose wisely.</p></li></ul>"
-
   },
   "interlude1": {
     "title": "Interlude I: Restless Nights",
@@ -201,10 +199,10 @@
   "interlude4": {
     "title": "Interlude IV: Those Held Captive",
     "checkProcess": {
-        "body": "Check Campaign Log. If the process backfired, each investigator reveals a random chaos token from the chaos bag. Consult the list below to see what side effects result from your mishap. If the process backfired spectacularly, each investigator reveals two random chaos tokens instead of one, choosing the token that is lower on this list to resolve, and ignoring the other.",
-        "noIllEffects": "Each investigator who reveals a {'{'}elderSign{'}'} or +1 token suffers no ill effects.",
-        "outOfBodyExperience": "Each investigator who reveals a {'{'}skull{'}'} token or any number other than +1 gains the Out of Body Experience weakness, and must add it to their deck.",
-        "bodyOfAYithian": "Each investigator who reveals a {'{'}cultist{'}'}, {'{'}tablet{'}'}, {'{'}elderThing{'}'}, or {'{'}autoFail{'}'} token must use the Body of a Yithian investigator card as their investigator card for the remainder of the campaign. They also gain the Out of Body Experience weakness, and must add it to their deck."
+      "body": "Check Campaign Log. If the process backfired, each investigator reveals a random chaos token from the chaos bag. Consult the list below to see what side effects result from your mishap. If the process backfired spectacularly, each investigator reveals two random chaos tokens instead of one, choosing the token that is lower on this list to resolve, and ignoring the other.",
+      "noIllEffects": "Each investigator who reveals a {'{'}elderSign{'}'} or +1 token suffers no ill effects.",
+      "outOfBodyExperience": "Each investigator who reveals a {'{'}skull{'}'} token or any number other than +1 gains the Out of Body Experience weakness, and must add it to their deck.",
+      "bodyOfAYithian": "Each investigator who reveals a {'{'}cultist{'}'}, {'{'}tablet{'}'}, {'{'}elderThing{'}'}, or {'{'}autoFail{'}'} token must use the Body of a Yithian investigator card as their investigator card for the remainder of the campaign. They also gain the Out of Body Experience weakness, and must add it to their deck."
     },
     "checkAMindRecovered": {
       "body": "Check the chaos bag and the Campaign Log. If all of the following are true, the lead investigator reads _A Mind Recovered_. If any of the following are not true, the lead investigator reads _Forever Lost_ instead.",
@@ -388,5 +386,29 @@
       "tooltip": "@:theForgottenAge.supplies.satchel.description",
       "count": "@:theForgottenAge.supplies.satchel.name | @:theForgottenAge.supplies.satchel.name ({count})"
     }
+  },
+  "settings": {
+    "theUntamedWilds": "The expedition into the wilds",
+    "wilds": {
+      "waitedIchtacaObserved": "Forced to wait; Ichtaca observed your progress; Alejandro followed you",
+      "waitedIchtacaWary": "Forced to wait; Ichtaca is wary; Alejandro followed you",
+      "waitedEarnedTrust": "Forced to wait; you earned Ichtaca's trust; Alejandro remained at camp",
+      "clearedEarnedTrust": "Cleared a path; you earned Ichtaca's trust; Alejandro remained at camp",
+      "clearedIchtacaWary": "Cleared a path; Ichtaca is wary; Alejandro followed you"
+    },
+    "theRelic": "The Relic of Ages",
+    "theRelicsCustody": "The Relic's custody",
+    "theMissingRelic": "The missing Relic",
+    "alejandrosFate": "Alejandro's fate",
+    "ichtacasTrust": "Ichtaca's trust",
+    "theYithians": "The Yithians",
+    "theProcess": "The process",
+    "theDepths": "The depths of Yoth",
+    "alejandrosMemory": "Alejandro's memory",
+    "theBraziers": "The braziers",
+    "supplyPoints": "Supply points remaining",
+    "yithianBodies": "Trapped in a Yithian body",
+    "expeditionLeader": "Expedition leader",
+    "theSupplies": "Supplies carried"
   }
 }

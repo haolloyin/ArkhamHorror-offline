@@ -10,12 +10,18 @@
       "title": "Flood Tokens",
       "body": "@:theDrownedCity.additionalRulesAndClarifications.floodTokens"
     },
-    { "title": "Artifacts", "body": "@:theDrownedCity.additionalRulesAndClarifications.artifacts" },
+    {
+      "title": "Artifacts",
+      "body": "@:theDrownedCity.additionalRulesAndClarifications.artifacts"
+    },
     {
       "title": "Alien Glyphs",
       "body": "@:theDrownedCity.additionalRulesAndClarifications.alienGlyphs"
     },
-    { "title": "New Keywords", "body": "@:theDrownedCity.newKeywords.body" }
+    {
+      "title": "New Keywords",
+      "body": "@:theDrownedCity.newKeywords.body"
+    }
   ],
   "label": {
     "noAir": "You did not find air. Take 5 direct damage.",
@@ -149,5 +155,10 @@
     "cthulhuAnnihilatedTheCityOfArkham": "Cthulhu annihilated the city of Arkham.",
     "cthulhuWasBanished": "Cthulhu was banished.",
     "arkhamWasDestroyed": "Arkham was destroyed."
+  },
+  "settings": {
+    "theBet": "Ruby's bet",
+    "theRoute": "The expedition route",
+    "thePilgrim": "The pilgrim"
   }
 }

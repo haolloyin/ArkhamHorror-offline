@@ -15,5 +15,17 @@
     "investigatorsDefeatedElokossAndTheBrethrenOfAsh": "The investigators defeated Elokoss and the Brethren of Ash.",
     "investigatorsStoppedElokosssGloriousRebirth": "The investigators stopped Elokoss's glorious rebirth.",
     "investigatorsFloodedTheBrethrenOfAshsSummoningRitual": "The investigators flooded the Brethren of Ash's summoning ritual."
+  },
+  "settings": {
+    "miskatonicUniversity": "Miskatonic University",
+    "theSearch": "The search for the cult",
+    "servants": {
+      "davidRenfield": "David Renfield",
+      "corneliaAkely": "Cornelia Akely",
+      "naomiOBannion": "Naomi O'Bannion",
+      "sgtEarlMonroe": "Sgt. Earl Monroe",
+      "abigailForeman": "Abigail Foreman",
+      "margaretLiu": "Margaret Liu"
+    }
   }
 }

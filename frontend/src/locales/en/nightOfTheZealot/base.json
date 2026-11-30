@@ -21,5 +21,17 @@
       "doom": "Place 1 doom on Disciple of the Devourer",
       "clue": "Place one of your clues on it's location"
     }
+  },
+  "settings": {
+    "yourHouse": "Your house",
+    "takeLita": "Lita Chantler joined an investigator",
+    "cultists": {
+      "wolfManDrew": "\"Wolf-Man\" Drew",
+      "hermanCollins": "Herman Collins",
+      "peterWarren": "Peter Warren",
+      "victoriaDevereux": "Victoria Devereux",
+      "ruthTurner": "Ruth Turner",
+      "theMaskedHunter": "The Masked Hunter"
+    }
   }
 }

@@ -123,7 +123,11 @@ const filterSettings = function() {
           a.sets.push(t.ckey)
         }
         if (t.type === 'Record') {
-          a.sets.push(t.key)
+          /* ckey when given, else key. Record is the one set-valued type whose
+             `key` doubled as the set key, which left its heading stuck
+             rendering the key name ("VIPsInterviewed" humanizes to "V i ps
+             interviewed"). Falling back keeps the older data working. */
+          a.sets.push(t.ckey ?? t.key)
         }
         if (t.type === 'ForceRecorded') {
           a.sets.push(t.ckey)
@@ -135,6 +139,17 @@ const filterSettings = function() {
         }
         if (t.type === 'SetRecordable') {
           a.sets.push(t.ckey)
+        }
+        if (t.type === 'CircleRecordable') {
+          a.sets.push(t.ckey)
+          /* Seed the printed list in full. The campaign seeds these too, but a
+             settings answer is authoritative for any set it names, so the
+             entries have to be here even before anything is circled. */
+          const current = a.forcedSets[t.ckey]
+          const entries = t.content.map((c) => ({ tag: "Recorded", value: c.content }) as RecordableEntry)
+          a.forcedSets[t.ckey] = current
+            ? { ...current, entries: [...current.entries, ...entries] }
+            : { recordable: t.recordable, entries }
         }
         if (t.type === 'SetKey') {
           a.keys.push({ key: t.ckey, scope: s.key })
@@ -325,21 +340,41 @@ const chooseRecordable = function(setting: CampaignSetting, value: any) {
   filterSettings()
 }
 
+const circleRecordable = function(setting: CampaignSetting, value: string) {
+  if (setting.type !== 'CircleRecordable') return
+  const current = campaignLog.value
+  const existing = current.sets[setting.ckey]?.entries ?? []
+  const values = setting.content.map((c) => c.content)
+  /* Anything already in the set that is not on this printed list is left alone
+     (another setting may own it); everything on the list is rewritten so only
+     one ends up circled. */
+  const untouched = existing.filter((e) => !values.includes(e.value))
+  const entries = [
+    ...untouched,
+    ...values.map((v) => ({ tag: v === value ? "Circled" : "Recorded", value: v }) as RecordableEntry),
+  ]
+  campaignLog.value = {
+    ...current,
+    sets: { ...current.sets, [setting.ckey]: { recordable: setting.recordable, entries } },
+  }
+}
+
 const toggleRecordable = function(setting: CampaignSetting, value: string) {
   if(setting.type === 'Record') {
     const current = campaignLog.value
-    const set = current.sets[setting.key]
+    const setKey = setting.ckey ?? setting.key
+    const set = current.sets[setKey]
     if (set) {
       const hasEntry = set.entries.some((e) => e.value === value)
       set.entries = hasEntry ? set.entries.filter((e) => e.value !== value) : [...set.entries, { tag: "Recorded", value }]
 
-      campaignLog.value = { ...current, sets: {...current.sets, [setting.key]: set}}
+      campaignLog.value = { ...current, sets: {...current.sets, [setKey]: set}}
     } else {
       campaignLog.value = {
         ...current,
         sets: {
           ...current.sets,
-          [setting.key]: {
+          [setKey]: {
             recordable: setting.recordable,
             entries: [{ tag: "Recorded", value } as RecordableEntry]
           }
@@ -379,7 +414,55 @@ const toggleCrossOut = function (key: string, value: string) {
 }
 
 
-const submit = () => updateCampaignSettings(props.game.id, campaignLog.value)
+/* The investigators this prefill is for. The settings form is the continuation
+   of the same `chooseDecks` barrier the deck picks run under, so by the time it
+   renders every seat has an investigator. */
+const investigators = computed(() =>
+  Object.values(props.game.investigators).map((i) => ({ id: i.id, name: i.name.title })),
+)
+
+const toggleSupply = function (iid: string, supply: string) {
+  const current = campaignLog.value
+  const all = { ...(current.supplies ?? {}) }
+  const held = all[iid] ?? []
+  all[iid] = held.includes(supply) ? held.filter((s) => s !== supply) : [...held, supply]
+  campaignLog.value = { ...current, supplies: all }
+}
+
+/* Metadata is a raw blob the campaign parses itself, so these write the shapes
+   the campaign expects: a number per investigator, a list of investigator ids,
+   or a single id. */
+const setMetaNum = function (metaKey: string, iid: string, value: number) {
+  const current = campaignLog.value
+  const meta = { ...(current.meta ?? {}) }
+  meta[metaKey] = { ...((meta[metaKey] as Record<string, number>) ?? {}), [iid]: value }
+  campaignLog.value = { ...current, meta }
+}
+
+const toggleMetaFlag = function (metaKey: string, iid: string) {
+  const current = campaignLog.value
+  const meta = { ...(current.meta ?? {}) }
+  const held = (meta[metaKey] as string[]) ?? []
+  meta[metaKey] = held.includes(iid) ? held.filter((i) => i !== iid) : [...held, iid]
+  campaignLog.value = { ...current, meta }
+}
+
+const setMetaInvestigator = function (metaKey: string, iid: string) {
+  const current = campaignLog.value
+  campaignLog.value = { ...current, meta: { ...(current.meta ?? {}), [metaKey]: iid } }
+}
+
+/* Metadata's own decoder requires supplyPoints and yithians, so send them even
+   when nothing set them; and send no meta at all if the campaign has no meta
+   controls, so other campaigns are untouched. */
+const submit = () => {
+  const log = campaignLog.value
+  const meta = log.meta
+  const payload = meta
+    ? { ...log, meta: { supplyPoints: {}, yithians: [], ...meta } }
+    : log
+  return updateCampaignSettings(props.game.id, payload)
+}
 </script>
 
 <template>
@@ -397,6 +480,12 @@ const submit = () => updateCampaignSettings(props.game.id, campaignLog.value)
       @toggle:crossout="toggleCrossOut"
       @set:num="setNum"
       @set:record="chooseRecordable"
+      @circle:record="circleRecordable"
+      :investigators="investigators"
+      @toggle:supply="toggleSupply"
+      @set:metaNum="setMetaNum"
+      @toggle:metaFlag="toggleMetaFlag"
+      @set:metaInvestigator="setMetaInvestigator"
       @toggle:record="toggleRecordable"
       @set:option="setOption"
     />

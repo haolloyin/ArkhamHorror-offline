@@ -15,10 +15,13 @@ import {
 } from '@/arkham/types/CampaignSettings'
 import { toCapitalizedWords } from '@/arkham/helpers'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   step: CampaignScenario,
-  campaignLog: CampaignLogSettings
-}>()
+  campaignLog: CampaignLogSettings,
+  /* The seats this prefill is for, so the per-investigator controls can draw a
+     row each. Empty for a campaign that has none. */
+  investigators?: { id: string, name: string }[]
+}>(), { investigators: () => [] })
 
 defineEmits<{
   'toggle:key': [step: CampaignScenario, setting: CampaignSetting],
@@ -29,12 +32,22 @@ defineEmits<{
   'toggle:crossout': [key: string, value: string],
   'set:num': [setting: CampaignSetting, value: number],
   'set:record': [setting: CampaignSetting, value: string]
+  'circle:record': [setting: CampaignSetting, value: string]
   'toggle:record': [setting: CampaignSetting, value: string]
+  'toggle:supply': [iid: string, supply: string]
+  'set:metaNum': [metaKey: string, iid: string, value: number]
+  'toggle:metaFlag': [metaKey: string, iid: string]
+  'set:metaInvestigator': [metaKey: string, iid: string]
 }>()
 
+/* A label is either an i18n key the data author wrote, or a bare setting key we
+   humanize. The `$` branch used to compute the translation and throw it away,
+   so every label fell through to the humanizer -- which lowercases proper nouns
+   ("The investigators rescued josef"). Returning it makes the `$` form usable;
+   everything without a `$` reads exactly as it did. */
 const format = (str: string) => {
   if (str.startsWith("$")) {
-    handleEmbeddedI18n(str, t)
+    return handleEmbeddedI18n(str, t)
   }
 
   return toCapitalizedWords(str)
@@ -43,7 +56,14 @@ const format = (str: string) => {
 const activeSettings = computed(() => props.step.settings.filter((s) => settingActive(props.campaignLog, s)))
 
 const isRecorded = (value: string) => props.campaignLog.keys.some((c) => c.key === value && c.scope === props.step.key)
-const isOption = (option: CampaignOption) => props.campaignLog.options.includes(option)
+/* By key. `includes` is reference equality, and the ChooseOption path passes the
+   object straight from the JSON (so it matched) while the Option path builds a
+   fresh one on every render (so it never did) -- an Option checkbox was always
+   drawn unchecked however many times you ticked it. */
+const isOption = (option: CampaignOption) =>
+  props.campaignLog.options.some((o) => o.key === option.key)
+const circled = (key: string, value: string) =>
+  props.campaignLog.sets[key]?.entries.find((e) => e.value === value)?.tag === "Circled"
 const crossedOut = (key: string, value: string) => props.campaignLog.sets[key]?.entries.find((e) => e.value === value)?.tag === "CrossedOut"
 const chosenNum = (option: CampaignOption) => props.campaignLog.counts[option.key]
 const inSet = function(key: string, value: string) {
@@ -54,6 +74,14 @@ const inSet = function(key: string, value: string) {
 
   return false
 }
+
+const hasSupply = (iid: string, supply: string) =>
+  (props.campaignLog.supplies?.[iid] ?? []).includes(supply)
+const metaNum = (metaKey: string, iid: string) =>
+  ((props.campaignLog.meta?.[metaKey] as Record<string, number>) ?? {})[iid] ?? 0
+const metaFlag = (metaKey: string, iid: string) =>
+  ((props.campaignLog.meta?.[metaKey] as string[]) ?? []).includes(iid)
+const metaInvestigator = (metaKey: string) => props.campaignLog.meta?.[metaKey] as string | undefined
 
 const forceDisabled = (setting: CampaignSetting, option: ChooseKey) => {
   return anyForced(props.campaignLog, setting) && !isForcedKey(props.campaignLog, option)
@@ -116,18 +144,23 @@ const forceDisabled = (setting: CampaignSetting, option: ChooseKey) => {
       <div v-else-if="setting.type === 'Record'">
         {{ format(setting.key) }}
         <div class="options">
+          <!-- The guard covers the label too. With it on the input alone, an
+               entry whose conditions no longer hold left its label behind: no
+               checkbox, and the `input + label` styling no longer matched, so
+               it drew as bare unclickable text in the middle of the list. -->
           <template v-for="option in setting.content" :key="option.key">
-            <input
-              v-if="settingActive(campaignLog, option)"
-              type="checkbox"
-              :name="`${step.key}${setting.key}${option.key}`"
-              :id="`${step.key}${setting.key}${option.key}`"
-              @change.prevent="$emit('toggle:record', setting, option.content)"
-              :checked="inSet(setting.key, option.content)"
-            />
-            <label :for="`${step.key}${setting.key}${option.key}`">
-              {{ format(option.key) }}
-            </label>
+            <template v-if="settingActive(campaignLog, option)">
+              <input
+                type="checkbox"
+                :name="`${step.key}${setting.key}${option.key}`"
+                :id="`${step.key}${setting.key}${option.key}`"
+                @change.prevent="$emit('toggle:record', setting, option.content)"
+                :checked="inSet(setting.ckey ?? setting.key, option.content)"
+              />
+              <label :for="`${step.key}${setting.key}${option.key}`">
+                {{ format(option.key) }}
+              </label>
+            </template>
           </template>
         </div>
       </div>
@@ -169,7 +202,59 @@ const forceDisabled = (setting: CampaignSetting, option: ChooseKey) => {
         {{ format(setting.key) }}
         <div class="options">
           <template v-for="option in setting.content" :key="option.key">
-            <input type="radio" :name="`${step.key}${setting.key}`" :id="`${step.key}${setting.key}${option.key}`" @change.prevent="$emit('set:record', setting, option.content)" :checked="inSet(setting.ckey, option.key)"/>
+            <input type="radio" :name="`${step.key}${setting.key}`" :id="`${step.key}${setting.key}${option.key}`" @change.prevent="$emit('set:record', setting, option.content)" :checked="inSet(setting.ckey, option.content)"/>
+            <label :for="`${step.key}${setting.key}${option.key}`">{{ format(option.key) }}</label>
+          </template>
+        </div>
+      </div>
+      <div v-else-if="setting.type === 'InvestigatorSupplies'">
+        {{ format(setting.key) }}
+        <div v-for="i in investigators" :key="i.id" class="investigator-row">
+          <span class="investigator-name">{{ i.name }}</span>
+          <div class="options">
+            <template v-for="option in setting.content" :key="option.key">
+              <input type="checkbox" :name="`${step.key}${setting.key}${i.id}${option.key}`" :id="`${step.key}${setting.key}${i.id}${option.key}`" @change.prevent="$emit('toggle:supply', i.id, option.content)" :checked="hasSupply(i.id, option.content)" />
+              <label :for="`${step.key}${setting.key}${i.id}${option.key}`">{{ format(option.key) }}</label>
+            </template>
+          </div>
+        </div>
+      </div>
+      <div v-else-if="setting.type === 'InvestigatorMetaNum'">
+        {{ format(setting.key) }}
+        <div v-for="i in investigators" :key="i.id" class="investigator-row">
+          <span class="investigator-name">{{ i.name }}</span>
+          <input
+            type="number"
+            :min="setting.min ?? 0"
+            :max="setting.max"
+            :value="metaNum(setting.metaKey, i.id)"
+            @change.prevent="$emit('set:metaNum', setting.metaKey, i.id, parseInt(($event.target as HTMLInputElement)?.value || '0'))"
+          />
+        </div>
+      </div>
+      <div v-else-if="setting.type === 'InvestigatorMetaFlag'">
+        {{ format(setting.key) }}
+        <div class="options">
+          <template v-for="i in investigators" :key="i.id">
+            <input type="checkbox" :name="`${step.key}${setting.key}${i.id}`" :id="`${step.key}${setting.key}${i.id}`" @change.prevent="$emit('toggle:metaFlag', setting.metaKey, i.id)" :checked="metaFlag(setting.metaKey, i.id)" />
+            <label :for="`${step.key}${setting.key}${i.id}`">{{ i.name }}</label>
+          </template>
+        </div>
+      </div>
+      <div v-else-if="setting.type === 'ChooseInvestigatorMeta'">
+        {{ format(setting.key) }}
+        <div class="options">
+          <template v-for="i in investigators" :key="i.id">
+            <input type="radio" :name="`${step.key}${setting.key}`" :id="`${step.key}${setting.key}${i.id}`" @change.prevent="$emit('set:metaInvestigator', setting.metaKey, i.id)" :checked="metaInvestigator(setting.metaKey) === i.id" />
+            <label :for="`${step.key}${setting.key}${i.id}`">{{ i.name }}</label>
+          </template>
+        </div>
+      </div>
+      <div v-else-if="setting.type === 'CircleRecordable'">
+        {{ format(setting.key) }}
+        <div class="options">
+          <template v-for="option in setting.content" :key="option.key">
+            <input type="radio" :name="`${step.key}${setting.key}`" :id="`${step.key}${setting.key}${option.key}`" @change.prevent="$emit('circle:record', setting, option.content)" :checked="circled(setting.ckey, option.content)"/>
             <label :for="`${step.key}${setting.key}${option.key}`">{{ format(option.key) }}</label>
           </template>
         </div>
@@ -178,7 +263,7 @@ const forceDisabled = (setting: CampaignSetting, option: ChooseKey) => {
         {{ format(setting.key) }}
         <div class="options">
           <template v-for="option in setting.content" :key="option.key">
-            <input type="checkbox" :name="`${step.key}${setting.key}`" :id="`${step.key}${setting.key}${option.key}`" @change.prevent="$emit('set:record', setting, option.content)" :checked="inSet(setting.ckey, option.key)"/>
+            <input type="checkbox" :name="`${step.key}${setting.key}`" :id="`${step.key}${setting.key}${option.key}`" @change.prevent="$emit('set:record', setting, option.content)" :checked="inSet(setting.ckey, option.content)"/>
             <label :for="`${step.key}${setting.key}${option.key}`">{{ format(option.key) }}</label>
           </template>
         </div>
@@ -188,6 +273,28 @@ const forceDisabled = (setting: CampaignSetting, option: ChooseKey) => {
 </template>
 
 <style scoped>
+/* One row per seat for the per-investigator controls, so a long supply list
+   stays readable and the name it belongs to is never ambiguous. */
+.investigator-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-block: 4px;
+}
+
+.investigator-name {
+  flex: 0 0 10em;
+  color: rgba(255, 255, 255, 0.6);
+  font-variant: small-caps;
+}
+
+@media (max-width: 800px) {
+  .investigator-name {
+    flex-basis: 100%;
+  }
+}
+
 .settings-group {
   background: rgba(255, 255, 255, 0.1);
   padding: 10px;
