@@ -208,11 +208,19 @@ const drop = async (status: string) => {
     return
   }
 
+  /* A card dragged out of a selection takes the selection with it. Clicking a
+   * card is how you pick it now, so the card under the pointer is very often
+   * one of several, and a drag that moved only that one would leave the others
+   * behind without saying so. */
+  const group = selected.value.has(report.id) ? selectedReports.value : [report]
+  const groupIds = group.map((other) => other.id)
+  const inGroup = new Set(groupIds)
+
   const ids = column(status)
-    .filter((other) => other.id !== report.id)
+    .filter((other) => !inGroup.has(other.id))
     .map((other) => other.id)
   const at = target.before ? ids.indexOf(target.before) : -1
-  ids.splice(at < 0 ? ids.length : at, 0, report.id)
+  ids.splice(at < 0 ? ids.length : at, 0, ...groupIds)
   endDrag()
 
   /* Moved on screen before the server hears about it: a card that springs back
@@ -221,14 +229,22 @@ const drop = async (status: string) => {
     /* The mark goes with the move, here as well as on the server: the card is
      * already in its new column on screen, and a colour that lingers until the
      * reload says the board is still waiting on a question it has moved past. */
-    const moved = { ...report, status: status as Api.ReportStatus, awaitingResponse: null }
-    const rest = board.value.reports.filter((other) => other.id !== report.id)
-    const nextId = ids[ids.indexOf(report.id) + 1]
+    const moved = group.map((other) => ({
+      ...other,
+      status: status as Api.ReportStatus,
+      awaitingResponse: null,
+    }))
+    const rest = board.value.reports.filter((other) => !inGroup.has(other.id))
+    const nextId = ids[ids.indexOf(groupIds[groupIds.length - 1]) + 1]
     const at = nextId ? rest.findIndex((other) => other.id === nextId) : -1
-    if (at >= 0) rest.splice(at, 0, moved)
-    else rest.push(moved)
+    if (at >= 0) rest.splice(at, 0, ...moved)
+    else rest.push(...moved)
     board.value = { ...board.value, reports: rest }
   }
+
+  /* The cards are where they were being put, so the selection has done its
+   * job; leaving it on invites the next bulk action to hit it by accident. */
+  clearSelection()
 
   working.value = true
   try {
@@ -340,6 +356,23 @@ const toggleSelect = (report: Api.Report, event: MouseEvent) => {
   }
   setSelected([report.id], on)
   anchor = on ? { status: report.status, id: report.id } : null
+}
+
+/* A click anywhere on the card picks it. Anything inside it that does
+ * something of its own -- the title's link, the menu, the buttons in it -- is
+ * let through instead, or selecting a card and opening one would be the same
+ * gesture. */
+const pickCard = (report: Api.Report, event: MouseEvent) => {
+  const target = event.target as HTMLElement | null
+  if (target?.closest('a, button, input, select, textarea')) return
+  toggleSelect(report, event)
+}
+
+/* Shift-clicking text selects the text, so a range picked by shift-click would
+ * come with half the column highlighted. Only `mousedown` is early enough to
+ * stop a selection that has not started yet. */
+const holdWithoutSelecting = (event: MouseEvent) => {
+  if (event.shiftKey) event.preventDefault()
 }
 
 const columnAllSelected = (status: string) => {
@@ -552,26 +585,19 @@ const remove = async (report: Api.Report) => {
                 draggable="true"
                 @dragstart="startDrag($event, slot.report)"
                 @dragend="endDrag"
+                @mousedown="holdWithoutSelecting"
+                @click="pickCard(slot.report, $event)"
               >
-                <div class="head">
-                  <!-- Its own control rather than a click on the card: the card
-                       is a link to the report and a handle to drag it by, and
-                       both of those are things you still want. -->
-                  <input
-                    class="pick"
-                    type="checkbox"
-                    :checked="selected.has(slot.report.id)"
-                    :aria-label="$t('reports.board.selection.card', { number: slot.report.number })"
-                    @click.stop="toggleSelect(slot.report, $event)"
-                  />
-                  <RouterLink
-                    class="face"
-                    :to="{ name: 'Report', params: { number: slot.report.number }, query: { board: kind } }"
-                  >
-                    <span class="number">#{{ slot.report.number }}</span>
-                    <span class="title" :title="slot.report.title">{{ slot.report.title }}</span>
-                  </RouterLink>
-                </div>
+                <!-- The card is the control. Its title is still a link to the
+                     report and the card is still a handle to drag it by, so
+                     `pickCard` lets anything with a job of its own through. -->
+                <RouterLink
+                  class="face"
+                  :to="{ name: 'Report', params: { number: slot.report.number }, query: { board: kind } }"
+                >
+                  <span class="number">#{{ slot.report.number }}</span>
+                  <span class="title" :title="slot.report.title">{{ slot.report.title }}</span>
+                </RouterLink>
   
                 <div class="card-meta">
                   <span v-if="slot.report.author" class="who">{{ slot.report.author }}</span>
@@ -901,32 +927,22 @@ const remove = async (report: Api.Report) => {
   cursor: grabbing;
 }
 
-/* The checkbox and the link sit on one line so the tick reads as part of the
-   card's title rather than as a row of its own above it. */
-.head {
-  align-items: start;
-  display: flex;
-  gap: 8px;
-}
-
-.head .face {
-  flex: 1;
-  min-width: 0;
-}
-
+/* The column header's "all" box. The cards have no box of their own -- a click
+   on the card is what picks it -- so this is the only one left. */
 .pick {
   accent-color: var(--button-1);
   cursor: pointer;
   flex: none;
-  /* Nudged onto the baseline of the number beside it. */
   margin: 2px 0 0;
 }
 
-/* A ring rather than a fill: the card already carries a colour of its own for
-   the waiting states, and a selection must be legible on top of either. */
+/* The card's own border, lit up. A border rather than a fill because the card
+   already carries a colour of its own for the waiting states and a selection
+   has to be legible on top of either; the hairline outline doubles its weight
+   without the 1px of layout shift a thicker border would cost. */
 .card.picked {
-  outline: 2px solid var(--button-1);
-  outline-offset: 1px;
+  border-color: var(--button-1);
+  outline: 1px solid var(--button-1);
 }
 
 /* The bar that appears once anything is ticked.
@@ -1059,6 +1075,7 @@ const remove = async (report: Api.Report) => {
   color: var(--text);
   display: grid;
   gap: 3px;
+  min-width: 0;
   text-decoration: none;
 }
 

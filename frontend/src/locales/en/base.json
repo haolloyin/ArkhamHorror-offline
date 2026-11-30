@@ -2436,7 +2436,6 @@
       "moveTo": "Move to",
       "selection": {
         "count": "{n} card selected | {n} cards selected",
-        "card": "Select report #{number}",
         "column": "Select everything in this column",
         "clear": "Clear selection",
         "delete": "Delete",
