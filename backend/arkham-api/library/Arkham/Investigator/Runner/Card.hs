@@ -179,6 +179,7 @@ import Control.Lens (each, non, over, sumOf, _Just)
 import Control.Monad.State.Strict (MonadTrans, evalStateT, get, modify)
 import Data.Data.Lens (biplate)
 import Data.List qualified as List
+import Data.List.Extra (nubOrdOn)
 import Data.Map.Strict qualified as Map
 import Data.Monoid
 import Data.Set qualified as Set
@@ -846,7 +847,11 @@ handleDoDrawCardsV2 a@InvestigatorAttrs {..} iid cardDraw = do
             <> [CheckHandSize iid | checkHandSize]
           pure
             $ a
-            & (handL %~ (<> map PlayerCard (filter (`cardMatch` NotCard CardWithRevelation) allDrawn)))
+            -- The single-card finalize below already guards with `nub` (#6105).
+            & ( handL
+                  %~ nubOrdOn toCardId
+                  . (<> map PlayerCard (filter (`cardMatch` NotCard CardWithRevelation) allDrawn))
+              )
             & (deckL .~ Deck deck')
             & (drawnCardsL .~ mempty)
             & (foundCardsL . each %~ filter (`notElem` map toCard allDrawn))
@@ -1196,8 +1201,12 @@ handleDoAddToHand a@InvestigatorAttrs {..} iid cards = do
     & (discardL %~ filter ((`notElem` cards) . PlayerCard))
     & (foundCardsL . each %~ filter (`notElem` cards))
     & (bondedCardsL %~ filter (`notElem` cards))
-    & (handL %~ (<> cards))
+    -- One card id is one hand slot: a hand holding the same card twice is invisible until
+    -- it is played, when removal-by-equality consumes both slots for one cast (#6105).
+    & (handL %~ nubOrdOn toCardId . (<> cards))
     & (decksL . each %~ filter (`notElem` cards))
+    -- decksL is the side decks; the main deck was never stripped here.
+    & (deckL %~ filter ((`notElem` map toCardId cards) . toCardId))
 
 handleShuffleCardsIntoDeck a@InvestigatorAttrs {..} iid = do
   -- can't shuffle zero cards
@@ -1228,7 +1237,9 @@ handleAddFocusedToHand a@InvestigatorAttrs {..} iid' cardSource cardId = do
     Just card -> do
       let foundCards' = Map.map (filter ((/= cardId) . toCardId)) (a ^. foundCardsL)
       push $ addToHand iid' card
-      pure $ a & foundCardsL .~ foundCards' & (deckL %~ Deck . filter ((/= card) . toCard) . unDeck)
+      -- By id: findFocusedCard may return the search's snapshot, not the deck's copy, and
+      -- any drifted field (meta, customizations, mutated, taboo) made the two unequal.
+      pure $ a & foundCardsL .~ foundCards' & (deckL %~ filter ((/= cardId) . toCardId))
 
 handleDrawFocusedToHand a@InvestigatorAttrs {..} iid' cardSource cardId = do
   case findFocusedCard a cardSource cardId of
