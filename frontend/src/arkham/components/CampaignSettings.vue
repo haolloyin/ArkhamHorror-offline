@@ -421,11 +421,17 @@ const investigators = computed(() =>
   Object.values(props.game.investigators).map((i) => ({ id: i.id, name: i.name.title })),
 )
 
-const toggleSupply = function (iid: string, supply: string) {
+/* Supplies are a LIST with repeats, not a set: Provisions, Medicine and Gasoline
+   can be held several times over (`availableSupply` in
+   Campaigns/TheForgottenAge/Helpers.hs), and the engine counts them with
+   `length . filter (== s)`. So this sets a COUNT -- a checkbox just sends 1 or
+   0 -- and the payload carries the supply repeated that many times, which is
+   what `PickSupply` per element reconstructs. */
+const setSupplyCount = function (iid: string, supply: string, count: number) {
   const current = campaignLog.value
   const all = { ...(current.supplies ?? {}) }
-  const held = all[iid] ?? []
-  all[iid] = held.includes(supply) ? held.filter((s) => s !== supply) : [...held, supply]
+  const others = (all[iid] ?? []).filter((s) => s !== supply)
+  all[iid] = [...others, ...Array(Math.max(0, count)).fill(supply)]
   campaignLog.value = { ...current, supplies: all }
 }
 
@@ -482,7 +488,7 @@ const submit = () => {
       @set:record="chooseRecordable"
       @circle:record="circleRecordable"
       :investigators="investigators"
-      @toggle:supply="toggleSupply"
+      @set:supply="setSupplyCount"
       @set:metaNum="setMetaNum"
       @toggle:metaFlag="toggleMetaFlag"
       @set:metaInvestigator="setMetaInvestigator"

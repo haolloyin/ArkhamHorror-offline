@@ -34,7 +34,7 @@ defineEmits<{
   'set:record': [setting: CampaignSetting, value: string]
   'circle:record': [setting: CampaignSetting, value: string]
   'toggle:record': [setting: CampaignSetting, value: string]
-  'toggle:supply': [iid: string, supply: string]
+  'set:supply': [iid: string, supply: string, count: number]
   'set:metaNum': [metaKey: string, iid: string, value: number]
   'toggle:metaFlag': [metaKey: string, iid: string]
   'set:metaInvestigator': [metaKey: string, iid: string]
@@ -75,8 +75,10 @@ const inSet = function(key: string, value: string) {
   return false
 }
 
-const hasSupply = (iid: string, supply: string) =>
-  (props.campaignLog.supplies?.[iid] ?? []).includes(supply)
+/* How many of that supply the investigator holds. The list repeats, so this
+   counts rather than tests membership. */
+const supplyCount = (iid: string, supply: string) =>
+  (props.campaignLog.supplies?.[iid] ?? []).filter((s) => s === supply).length
 const metaNum = (metaKey: string, iid: string) =>
   ((props.campaignLog.meta?.[metaKey] as Record<string, number>) ?? {})[iid] ?? 0
 const metaFlag = (metaKey: string, iid: string) =>
@@ -209,12 +211,38 @@ const forceDisabled = (setting: CampaignSetting, option: ChooseKey) => {
       </div>
       <div v-else-if="setting.type === 'InvestigatorSupplies'">
         {{ format(setting.key) }}
-        <div v-for="i in investigators" :key="i.id" class="investigator-row">
+        <div v-for="i in investigators" :key="i.id" class="investigator-supplies">
           <span class="investigator-name">{{ i.name }}</span>
-          <div class="options">
+          <div class="supply-grid">
+            <!-- input THEN a sibling label, which is the convention the rest of
+                 this form uses: `input[type=checkbox]` is display:none and the
+                 visible chip is `input[type=checkbox] + label`. Nesting the
+                 input inside the label broke that sibling selector, so no
+                 toggle rendered at all. -->
             <template v-for="option in setting.content" :key="option.key">
-              <input type="checkbox" :name="`${step.key}${setting.key}${i.id}${option.key}`" :id="`${step.key}${setting.key}${i.id}${option.key}`" @change.prevent="$emit('toggle:supply', i.id, option.content)" :checked="hasSupply(i.id, option.content)" />
-              <label :for="`${step.key}${setting.key}${i.id}${option.key}`">{{ format(option.key) }}</label>
+              <div v-if="(option.max ?? 1) === 1" class="supply">
+                <input
+                  type="checkbox"
+                  :name="`${step.key}${setting.key}${i.id}${option.key}`"
+                  :id="`${step.key}${setting.key}${i.id}${option.key}`"
+                  :checked="supplyCount(i.id, option.content) > 0"
+                  @change.prevent="$emit('set:supply', i.id, option.content, ($event.target as HTMLInputElement).checked ? 1 : 0)"
+                />
+                <label :for="`${step.key}${setting.key}${i.id}${option.key}`">{{ format(option.key) }}</label>
+              </div>
+              <!-- The three that stack get a count: "three Provisions" is an
+                   ordinary purchase. -->
+              <div v-else class="supply supply--many">
+                <input
+                  type="number"
+                  min="0"
+                  :max="option.max"
+                  :id="`${step.key}${setting.key}${i.id}${option.key}`"
+                  :value="supplyCount(i.id, option.content)"
+                  @change.prevent="$emit('set:supply', i.id, option.content, parseInt(($event.target as HTMLInputElement)?.value || '0'))"
+                />
+                <label :for="`${step.key}${setting.key}${i.id}${option.key}`">{{ format(option.key) }}</label>
+              </div>
             </template>
           </div>
         </div>
@@ -273,6 +301,41 @@ const forceDisabled = (setting: CampaignSetting, option: ChooseKey) => {
 </template>
 
 <style scoped>
+/* A nineteen-item supply list per seat does not fit a flex row, so it gets a
+   grid that reflows instead of one long wrapping line. */
+.investigator-supplies {
+  margin-block: 8px;
+}
+
+.supply-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11em, 1fr));
+  gap: 2px 10px;
+  margin-top: 2px;
+}
+
+.supply {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9em;
+
+  label {
+    flex: 1;
+    text-align: center;
+    cursor: pointer;
+  }
+}
+
+.supply--many {
+  input {
+    width: 3.5em;
+  }
+  label {
+    text-align: left;
+  }
+}
+
 /* One row per seat for the per-investigator controls, so a long supply list
    stays readable and the name it belongs to is never ambiguous. */
 .investigator-row {

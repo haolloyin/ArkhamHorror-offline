@@ -1647,80 +1647,99 @@
             "key": "$theForgottenAge.settings.theSupplies",
             "content": [
               {
-                "key": "$theForgottenAge.supplies.provisions",
-                "content": "Provisions"
+                "key": "$theForgottenAge.supplies.provisions.name",
+                "content": "Provisions",
+                "max": 99
               },
               {
-                "key": "$theForgottenAge.supplies.medicine",
-                "content": "Medicine"
+                "key": "$theForgottenAge.supplies.medicine.name",
+                "content": "Medicine",
+                "max": 99
               },
               {
-                "key": "$theForgottenAge.supplies.rope",
-                "content": "Rope"
+                "key": "$theForgottenAge.supplies.rope.name",
+                "content": "Rope",
+                "max": 1
               },
               {
-                "key": "$theForgottenAge.supplies.blanket",
-                "content": "Blanket"
+                "key": "$theForgottenAge.supplies.blanket.name",
+                "content": "Blanket",
+                "max": 1
               },
               {
-                "key": "$theForgottenAge.supplies.canteen",
-                "content": "Canteen"
+                "key": "$theForgottenAge.supplies.canteen.name",
+                "content": "Canteen",
+                "max": 1
               },
               {
-                "key": "$theForgottenAge.supplies.torches",
-                "content": "Torches"
+                "key": "$theForgottenAge.supplies.torches.name",
+                "content": "Torches",
+                "max": 1
               },
               {
-                "key": "$theForgottenAge.supplies.compass",
-                "content": "Compass"
+                "key": "$theForgottenAge.supplies.compass.name",
+                "content": "Compass",
+                "max": 1
               },
               {
-                "key": "$theForgottenAge.supplies.map",
-                "content": "Map"
+                "key": "$theForgottenAge.supplies.map.name",
+                "content": "Map",
+                "max": 1
               },
               {
-                "key": "$theForgottenAge.supplies.binoculars",
-                "content": "Binoculars"
+                "key": "$theForgottenAge.supplies.binoculars.name",
+                "content": "Binoculars",
+                "max": 1
               },
               {
-                "key": "$theForgottenAge.supplies.chalk",
-                "content": "Chalk"
+                "key": "$theForgottenAge.supplies.chalk.name",
+                "content": "Chalk",
+                "max": 1
               },
               {
-                "key": "$theForgottenAge.supplies.pendant",
-                "content": "Pendant"
+                "key": "$theForgottenAge.supplies.pendant.name",
+                "content": "Pendant",
+                "max": 1
               },
               {
-                "key": "$theForgottenAge.supplies.gasoline",
-                "content": "Gasoline"
+                "key": "$theForgottenAge.supplies.gasoline.name",
+                "content": "Gasoline",
+                "max": 99
               },
               {
-                "key": "$theForgottenAge.supplies.pocketknife",
-                "content": "Pocketknife"
+                "key": "$theForgottenAge.supplies.pocketknife.name",
+                "content": "Pocketknife",
+                "max": 1
               },
               {
-                "key": "$theForgottenAge.supplies.pickaxe",
-                "content": "Pickaxe"
+                "key": "$theForgottenAge.supplies.pickaxe.name",
+                "content": "Pickaxe",
+                "max": 1
               },
               {
-                "key": "$theForgottenAge.supplies.keyOfEztli",
-                "content": "KeyOfEztli"
+                "key": "$theForgottenAge.supplies.keyOfEztli.name",
+                "content": "KeyOfEztli",
+                "max": 1
               },
               {
-                "key": "$theForgottenAge.supplies.mysteriousScepter",
-                "content": "MysteriousScepter"
+                "key": "$theForgottenAge.supplies.mysteriousScepter.name",
+                "content": "MysteriousScepter",
+                "max": 1
               },
               {
-                "key": "$theForgottenAge.supplies.stickyGoop",
-                "content": "StickyGoop"
+                "key": "$theForgottenAge.supplies.stickyGoop.name",
+                "content": "StickyGoop",
+                "max": 1
               },
               {
-                "key": "$theForgottenAge.supplies.journal",
-                "content": "Journal"
+                "key": "$theForgottenAge.supplies.journal.name",
+                "content": "Journal",
+                "max": 1
               },
               {
-                "key": "$theForgottenAge.supplies.satchel",
-                "content": "Satchel"
+                "key": "$theForgottenAge.supplies.satchel.name",
+                "content": "Satchel",
+                "max": 1
               }
             ]
           },

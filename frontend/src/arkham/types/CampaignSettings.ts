@@ -55,6 +55,8 @@ type SettingCondition =
   { type: "not", content: SettingCondition } |
   { type: "nor", content: SettingCondition[] }
 
+export type SupplyChoice = { key: string, content: string, max?: number }
+
 export type Recordable = { key: string, content: string, ifRecorded?: SettingCondition[], anyRecorded?: SettingCondition[] }
 
 export type ForceKey = { type: "key", key: string, scope?: string } | { type: "or", content: ForceKey[] } | { type: "and", content: ForceKey[] } | { type: "always" }
@@ -93,7 +95,11 @@ export type CampaignSetting = CrossOutSetting |
      same `chooseDecks` barrier, so the investigators are already known by the
      time it renders. `content` lists the selectable values; `metaKey` names the
      field inside the campaign's metadata blob. */
-  { type: "InvestigatorSupplies", key: string, content: Recordable[], ifRecorded?: SettingCondition[], anyRecorded?: SettingCondition[] } |
+  /* `content[].max` is how many of that supply one investigator may hold.
+     Provisions, Medicine and Gasoline stack (see `availableSupply` in
+     Campaigns/TheForgottenAge/Helpers.hs); everything else is one-each, and
+     omitting `max` means one. */
+  { type: "InvestigatorSupplies", key: string, content: SupplyChoice[], ifRecorded?: SettingCondition[], anyRecorded?: SettingCondition[] } |
   { type: "InvestigatorMetaNum", key: string, metaKey: string, min?: number, max?: number, ifRecorded?: SettingCondition[], anyRecorded?: SettingCondition[] } |
   { type: "InvestigatorMetaFlag", key: string, metaKey: string, ifRecorded?: SettingCondition[], anyRecorded?: SettingCondition[] } |
   { type: "ChooseInvestigatorMeta", key: string, metaKey: string, ifRecorded?: SettingCondition[], anyRecorded?: SettingCondition[] }
