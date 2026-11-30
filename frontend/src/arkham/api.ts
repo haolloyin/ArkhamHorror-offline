@@ -193,6 +193,8 @@ export interface ReportGame {
   exportUrl: string | null
 }
 
+export type AwaitingResponse = 'waiting' | 'answered'
+
 export interface Report {
   id: string
   number: number
@@ -204,6 +206,11 @@ export interface Report {
   author: string | null
   authorAccount: boolean
   blocking: boolean
+  /* Whether the board is waiting to hear back on this report, and whether a
+   * reply has come in since it said so. Null when nobody is waiting on
+   * anything, and null for everyone but an admin: it is a note the board keeps
+   * about its own queue, not something the tracker tells players. */
+  awaitingResponse: AwaitingResponse | null
   hidden: boolean
   duplicateOf: number | null
   comments: number
@@ -374,6 +381,9 @@ export const updateReport = async (
     duplicateOf?: number | null
     hidden?: boolean
     blocking?: boolean
+    /* On its own: anything else in the same call clears the mark instead,
+     * which is the server's rule, not this client's. */
+    awaitingResponse?: boolean
   },
 ): Promise<Report> => {
   const { data } = await api.put(`admin/reports/${id}`, changes)

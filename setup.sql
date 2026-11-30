@@ -779,6 +779,7 @@ CREATE TABLE public.reports (
     "position" double precision DEFAULT 0 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    awaiting_response_at timestamp with time zone,
     CONSTRAINT valid_report_kind CHECK ((kind = ANY (ARRAY['bug'::text, 'feature'::text])))
 );
 
@@ -1455,6 +1456,12 @@ CREATE INDEX idx_report_views_user ON public.report_views USING btree (user_id);
 CREATE INDEX idx_reports_author ON public.reports USING btree (author_id);
 
 --
+-- Name: idx_reports_awaiting_response; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_reports_awaiting_response ON public.reports USING btree (awaiting_response_at) WHERE (awaiting_response_at IS NOT NULL);
+
+--
 -- Name: idx_reports_game; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1883,3 +1890,4 @@ INSERT INTO public.arkham_schema_migrations (name) VALUES ('add_login_tracking_t
 INSERT INTO public.arkham_schema_migrations (name) VALUES ('add_category_to_notifications') ON CONFLICT DO NOTHING;
 INSERT INTO public.arkham_schema_migrations (name) VALUES ('create_reports') ON CONFLICT DO NOTHING;
 INSERT INTO public.arkham_schema_migrations (name) VALUES ('add_subscriptions_to_report_views') ON CONFLICT DO NOTHING;
+INSERT INTO public.arkham_schema_migrations (name) VALUES ('add_awaiting_response_to_reports') ON CONFLICT DO NOTHING;

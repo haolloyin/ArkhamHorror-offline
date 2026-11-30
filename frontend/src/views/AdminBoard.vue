@@ -108,6 +108,7 @@ watch([statuses, kind], async () => {
 window.addEventListener('resize', measure)
 onBeforeUnmount(() => {
   window.removeEventListener('resize', measure)
+  window.removeEventListener('keydown', onKeydown)
   endDrag()
 })
 
@@ -217,7 +218,10 @@ const drop = async (status: string) => {
   /* Moved on screen before the server hears about it: a card that springs back
    * to where it was for half a second reads as a drop that failed. */
   if (board.value) {
-    const moved = { ...report, status: status as Api.ReportStatus }
+    /* The mark goes with the move, here as well as on the server: the card is
+     * already in its new column on screen, and a colour that lingers until the
+     * reload says the board is still waiting on a question it has moved past. */
+    const moved = { ...report, status: status as Api.ReportStatus, awaitingResponse: null }
     const rest = board.value.reports.filter((other) => other.id !== report.id)
     const nextId = ids[ids.indexOf(report.id) + 1]
     const at = nextId ? rest.findIndex((other) => other.id === nextId) : -1
@@ -271,6 +275,140 @@ const markAllDeployed = async () => {
   }
 }
 
+/* Say the board is waiting to hear back, or take the mark off again.
+ *
+ * Sent on its own, because the server clears the mark on anything else in the
+ * same call -- a card that has just been moved or replied to is a card whose
+ * question has been overtaken. That is also why there is nothing here for
+ * "answered": a reply after the mark is what turns the card green, and the
+ * board is told so by the next load rather than by a second thing to click. */
+const toggleAwaiting = async (report: Api.Report) => {
+  menuFor.value = null
+  working.value = true
+  try {
+    await Api.updateReport(report.id, { awaitingResponse: !report.awaitingResponse })
+    await load()
+  } finally {
+    working.value = false
+  }
+}
+
+// --- selecting cards without opening them ---------------------------------
+
+/* The board's answer to a GitHub issue list: tick cards where they sit and act
+ * on the lot of them, rather than opening six reports to move six reports.
+ *
+ * Ids rather than reports, because the board reloads after every write and the
+ * objects are replaced each time; an id still means the same card.
+ */
+const selected = ref<Set<string>>(new Set())
+
+const anySelected = computed(() => selected.value.size > 0)
+const selectedReports = computed(() =>
+  ofKind(kind.value).filter((report) => selected.value.has(report.id)),
+)
+
+/* Every selected card is already marked, so the one button reads as "take it
+ * off" rather than leaving the pair of them ambiguous on a mixed selection. */
+const allSelectedAwaiting = computed(
+  () => anySelected.value && selectedReports.value.every((report) => report.awaitingResponse),
+)
+
+/* Where a shift-click measures from: the last card ticked by hand. Null once
+ * the selection is cleared, so the next shift-click is an ordinary one. */
+let anchor: { status: string; id: string } | null = null
+
+const setSelected = (ids: string[], on: boolean) => {
+  const next = new Set(selected.value)
+  for (const id of ids) (on ? next.add(id) : next.delete(id))
+  selected.value = next
+}
+
+/* Shift extends from the last card ticked, within its own column: a range
+ * across two columns would have to invent an order the board does not have. */
+const toggleSelect = (report: Api.Report, event: MouseEvent) => {
+  const on = !selected.value.has(report.id)
+  if (event.shiftKey && anchor && anchor.status === report.status) {
+    const ids = column(report.status).map((other) => other.id)
+    const from = ids.indexOf(anchor.id)
+    const to = ids.indexOf(report.id)
+    if (from >= 0 && to >= 0) {
+      setSelected(ids.slice(Math.min(from, to), Math.max(from, to) + 1), on)
+      anchor = { status: report.status, id: report.id }
+      return
+    }
+  }
+  setSelected([report.id], on)
+  anchor = on ? { status: report.status, id: report.id } : null
+}
+
+const columnAllSelected = (status: string) => {
+  const cards = column(status)
+  return cards.length > 0 && cards.every((report) => selected.value.has(report.id))
+}
+
+const toggleColumn = (status: string) => {
+  const ids = column(status).map((report) => report.id)
+  setSelected(ids, !columnAllSelected(status))
+  anchor = null
+}
+
+const clearSelection = () => {
+  selected.value = new Set()
+  anchor = null
+}
+
+/* The other board's cards are not in front of you, and a selection you cannot
+ * see is a selection you will act on by accident. */
+watch(kind, clearSelection)
+
+const onKeydown = (event: KeyboardEvent) => {
+  if (event.key === 'Escape' && anySelected.value) clearSelection()
+}
+window.addEventListener('keydown', onKeydown)
+
+/* Run one call per card and reload once, rather than a reload apiece: the
+ * board is one fetch, and six of them in a row is six redraws. */
+const inBulk = async (run: () => Promise<unknown>) => {
+  working.value = true
+  try {
+    await run()
+    clearSelection()
+    await load()
+  } finally {
+    working.value = false
+  }
+}
+
+/* The destination column in the order it will end up in: what is already there
+ * first, then the cards joining it. The endpoint writes positions 1..n for
+ * exactly the ids it is given, so sending only the newcomers would number them
+ * over the top of the cards already in the column. */
+const moveSelected = (status: Api.ReportStatus) => {
+  const ids = column(status).map((report) => report.id)
+  const joining = selectedReports.value
+    .filter((report) => report.status !== status)
+    .map((report) => report.id)
+  if (joining.length === 0) return
+  return inBulk(() => Api.orderReports(status, [...ids, ...joining]))
+}
+
+const markSelectedAwaiting = () => {
+  const on = !allSelectedAwaiting.value
+  const targets = selectedReports.value.filter((report) => !!report.awaitingResponse !== on)
+  if (targets.length === 0) return
+  return inBulk(() =>
+    Promise.all(targets.map((report) => Api.updateReport(report.id, { awaitingResponse: on }))),
+  )
+}
+
+const removeSelected = () => {
+  const targets = selectedReports.value
+  if (targets.length === 0) return
+  if (!window.confirm(t('reports.board.selection.confirmDelete', targets.length))) return
+  return inBulk(() => Promise.all(targets.map((report) => Api.deleteReport(report.id))))
+}
+
 const remove = async (report: Api.Report) => {
   menuFor.value = null
   if (!window.confirm(t('reports.admin.confirmDelete', { number: report.number }))) return
@@ -307,6 +445,46 @@ const remove = async (report: Api.Report) => {
       </label>
     </header>
 
+    <!-- Only while something is ticked: an empty bar is a row of buttons that
+         do nothing, and it would hold a strip of the board open all day. -->
+    <div v-if="anySelected" class="selection-bar">
+      <span class="tally">{{ $t('reports.board.selection.count', selected.size) }}</span>
+      <!-- Beside the count rather than at the far end: the row is nine status
+           tags wide before it reaches the actions, and a word at the end of
+           that is a word on a line of its own. -->
+      <button
+        class="unpick"
+        :disabled="working"
+        :aria-label="$t('reports.board.selection.clear')"
+        :title="$t('reports.board.selection.clear')"
+        @click="clearSelection"
+      >
+        <font-awesome-icon icon="times" />
+      </button>
+      <span class="move-label">{{ $t('reports.board.moveTo') }}</span>
+      <button
+        v-for="other in board?.statuses ?? []"
+        :key="other"
+        class="move"
+        :disabled="working"
+        @click="moveSelected(other as Api.ReportStatus)"
+      >
+        <ReportStatusTag :status="other as Api.ReportStatus" small />
+      </button>
+      <button class="bar-action" :disabled="working" @click="markSelectedAwaiting">
+        <font-awesome-icon icon="hourglass-half" />
+        {{
+          allSelectedAwaiting
+            ? $t('reports.board.awaiting.clear')
+            : $t('reports.board.awaiting.set')
+        }}
+      </button>
+      <button class="bar-action danger" :disabled="working" @click="removeSelected">
+        <font-awesome-icon icon="trash" />
+        {{ $t('reports.board.selection.delete') }}
+      </button>
+    </div>
+
     <p v-if="failed" class="note">{{ $t('reports.loadFailed') }}</p>
     <p v-else-if="loading" class="note">{{ $t('reports.loading') }}</p>
 
@@ -326,6 +504,17 @@ const remove = async (report: Api.Report) => {
           :class="{ over: dropAt?.status === status }"
         >
           <header>
+            <!-- Hidden from the page until there is something to tick, so an
+                 empty column's header is not a checkbox beside nothing. -->
+            <input
+              v-if="column(status).length > 0"
+              class="pick all"
+              type="checkbox"
+              :checked="columnAllSelected(status)"
+              :aria-label="$t('reports.board.selection.column')"
+              :title="$t('reports.board.selection.column')"
+              @change="toggleColumn(status)"
+            />
             <ReportStatusTag :status="status as Api.ReportStatus" />
             <span class="count">{{ column(status).length }}</span>
             <button
@@ -356,22 +545,47 @@ const remove = async (report: Api.Report) => {
                 v-else
                 :data-card="slot.report.id"
                 class="card"
+                :class="[
+                  slot.report.awaitingResponse ? `is-${slot.report.awaitingResponse}` : null,
+                  { picked: selected.has(slot.report.id) },
+                ]"
                 draggable="true"
                 @dragstart="startDrag($event, slot.report)"
                 @dragend="endDrag"
               >
-                <RouterLink
-                  class="face"
-                  :to="{ name: 'Report', params: { number: slot.report.number }, query: { board: kind } }"
-                >
-                  <span class="number">#{{ slot.report.number }}</span>
-                  <span class="title" :title="slot.report.title">{{ slot.report.title }}</span>
-                </RouterLink>
+                <div class="head">
+                  <!-- Its own control rather than a click on the card: the card
+                       is a link to the report and a handle to drag it by, and
+                       both of those are things you still want. -->
+                  <input
+                    class="pick"
+                    type="checkbox"
+                    :checked="selected.has(slot.report.id)"
+                    :aria-label="$t('reports.board.selection.card', { number: slot.report.number })"
+                    @click.stop="toggleSelect(slot.report, $event)"
+                  />
+                  <RouterLink
+                    class="face"
+                    :to="{ name: 'Report', params: { number: slot.report.number }, query: { board: kind } }"
+                  >
+                    <span class="number">#{{ slot.report.number }}</span>
+                    <span class="title" :title="slot.report.title">{{ slot.report.title }}</span>
+                  </RouterLink>
+                </div>
   
                 <div class="card-meta">
                   <span v-if="slot.report.author" class="who">{{ slot.report.author }}</span>
                   <span v-if="slot.report.blocking" class="blocking" :title="$t('reports.blockingLong')">
                     <font-awesome-icon icon="ban" />
+                  </span>
+                  <span
+                    v-if="slot.report.awaitingResponse"
+                    class="awaiting"
+                    :title="$t(`reports.board.awaiting.${slot.report.awaitingResponse}`)"
+                  >
+                    <font-awesome-icon
+                      :icon="slot.report.awaitingResponse === 'answered' ? 'comment' : 'hourglass-half'"
+                    />
                   </span>
                   <span v-if="slot.report.game" class="has-game" :title="$t('reports.game.title')">
                     <font-awesome-icon icon="dice-d20" />
@@ -397,6 +611,14 @@ const remove = async (report: Api.Report) => {
                         @click="move(slot.report, other as Api.ReportStatus)"
                       >
                         <ReportStatusTag :status="other as Api.ReportStatus" small />
+                      </button>
+                      <button @click="toggleAwaiting(slot.report)">
+                        <font-awesome-icon icon="hourglass-half" />
+                        {{
+                          slot.report.awaitingResponse
+                            ? $t('reports.board.awaiting.clear')
+                            : $t('reports.board.awaiting.set')
+                        }}
                       </button>
                       <button class="danger" @click="remove(slot.report)">
                         <font-awesome-icon icon="trash" /> {{ $t('reports.admin.delete') }}
@@ -677,6 +899,156 @@ const remove = async (report: Api.Report) => {
 
 .card:active {
   cursor: grabbing;
+}
+
+/* The checkbox and the link sit on one line so the tick reads as part of the
+   card's title rather than as a row of its own above it. */
+.head {
+  align-items: start;
+  display: flex;
+  gap: 8px;
+}
+
+.head .face {
+  flex: 1;
+  min-width: 0;
+}
+
+.pick {
+  accent-color: var(--button-1);
+  cursor: pointer;
+  flex: none;
+  /* Nudged onto the baseline of the number beside it. */
+  margin: 2px 0 0;
+}
+
+/* A ring rather than a fill: the card already carries a colour of its own for
+   the waiting states, and a selection must be legible on top of either. */
+.card.picked {
+  outline: 2px solid var(--button-1);
+  outline-offset: 1px;
+}
+
+/* The bar that appears once anything is ticked.
+
+   Above the columns rather than floating over them: it is the one place on
+   this page that is not a column, and a bar that covers cards would cover the
+   cards you are choosing. It wraps rather than scrolls -- every status is a
+   destination, and a destination you have to scroll to find is one you will
+   not use. */
+.selection-bar {
+  align-items: center;
+  background: var(--box-background);
+  border: 1px solid var(--button-1);
+  border-radius: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 10px;
+}
+
+.selection-bar .tally {
+  color: var(--title);
+  font-weight: 700;
+}
+
+.selection-bar .move-label {
+  color: var(--title);
+  font-size: 0.8em;
+  opacity: 0.7;
+  text-transform: uppercase;
+}
+
+.selection-bar .move {
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  padding: 0;
+}
+
+.selection-bar .move:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.bar-action {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--box-border);
+  border-radius: 3px;
+  color: var(--title);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 0.8em;
+  gap: 6px;
+  padding: 5px 9px;
+}
+
+.bar-action:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.bar-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.bar-action.danger {
+  color: var(--delete);
+}
+
+/* Reads as part of the count it sits against, which is why it is a glyph and
+   not another button in the row of them. */
+.unpick {
+  background: transparent;
+  border: 0;
+  border-radius: 3px;
+  color: var(--title);
+  cursor: pointer;
+  line-height: 1;
+  margin-right: 4px;
+  opacity: 0.6;
+  padding: 4px 6px;
+}
+
+.unpick:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  opacity: 1;
+}
+
+.unpick:disabled {
+  cursor: not-allowed;
+  opacity: 0.3;
+}
+
+/* Waiting on them, and answered by them.
+ *
+ * A tinted face and a stripe down the leading edge rather than a tag: the
+ * point of the colour is to be read from across a column without stopping on
+ * any one card, which is also why the stripe is on the side a left-to-right
+ * eye reaches first. The icon in the meta row carries the same fact for anyone
+ * the colour does not reach.
+ *
+ * Deliberately not the board's own accent: these two say something about a
+ * conversation, not about which column a card is in. */
+.card.is-waiting {
+  background: color-mix(in srgb, #d4a50a 14%, var(--box-background));
+  border-color: color-mix(in srgb, #d4a50a 55%, var(--box-border));
+  box-shadow: inset 3px 0 0 #d4a50a;
+}
+
+.card.is-answered {
+  background: color-mix(in srgb, var(--spooky-green) 16%, var(--box-background));
+  border-color: color-mix(in srgb, var(--spooky-green) 60%, var(--box-border));
+  box-shadow: inset 3px 0 0 var(--spooky-green);
+}
+
+.card.is-waiting .awaiting {
+  color: #d4a50a;
+}
+
+.card.is-answered .awaiting {
+  color: var(--spooky-green);
 }
 
 .card:hover {

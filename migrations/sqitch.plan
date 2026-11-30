@@ -51,3 +51,4 @@ add_login_tracking_to_users [users arkham_players arkham_decks] 2026-11-26T01:00
 add_category_to_notifications [notifications] 2026-11-26T02:00:00Z Claude <noreply@anthropic.com> # What kind of announcement a notification is, for the home-page stamp
 create_reports [users arkham_games] 2026-11-26T03:00:00Z Claude <noreply@anthropic.com> # The in-app bug and feature tracker, with its board and per-report communication log
 add_subscriptions_to_report_views [create_reports] 2026-11-28T00:00:00Z Claude <noreply@anthropic.com> # Per-account email subscription to one report, off by default
+add_awaiting_response_to_reports [create_reports] 2026-11-29T00:00:00Z Claude <noreply@anthropic.com> # When the board last asked a reporter something, for the waiting/answered card colour

@@ -2434,6 +2434,20 @@
       "scrollRight": "Later columns",
       "showClosed": "Show finished columns",
       "moveTo": "Move to",
+      "selection": {
+        "count": "{n} card selected | {n} cards selected",
+        "card": "Select report #{number}",
+        "column": "Select everything in this column",
+        "clear": "Clear selection",
+        "delete": "Delete",
+        "confirmDelete": "Delete {n} report? Nothing about it is kept. | Delete {n} reports? Nothing about them is kept."
+      },
+      "awaiting": {
+        "set": "Waiting on a reply",
+        "clear": "Not waiting any more",
+        "waiting": "Waiting on a reply",
+        "answered": "They replied"
+      },
       "emptyColumn": "Nothing here.",
       "markDeployed": "Deployed",
       "markDeployedLong": "Move every report in this column to Done",

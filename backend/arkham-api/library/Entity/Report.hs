@@ -74,6 +74,12 @@ Report sql=reports
   -- ^ The step the game was on at filing. Against the game's step now, this is
   -- how far the reporter has played past what they reported.
   exportUrl Text Maybe
+  awaitingResponseAt UTCTime Maybe
+  -- ^ When the board last said it was waiting to hear back on this report.
+  -- A reply written after this instant is the answer arriving, which is how
+  -- the card knows to stop saying "waiting" without anybody telling it.
+  -- Cleared whenever the report is acted on from the board side, so the mark
+  -- never outlives the question it stood for.
   position Double default=0
   -- ^ Order within its board column. Rewritten 1..n for a whole column when
   -- anything in it moves, so there is no fractional arithmetic to run out of.

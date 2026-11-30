@@ -139,6 +139,37 @@ that has come back has to be looked at again before it means anything.
 reopenStatus :: Text
 reopenStatus = "new"
 
+{- | The two states a waiting mark can be in, as the board names them.
+
+Derived rather than stored: 'awaitingAnswered' is 'Report.awaitingResponseAt'
+with a reply after it, which is a fact about the log and not a second flag for
+somebody to keep up to date.
+-}
+awaitingWaiting, awaitingAnswered :: Text
+awaitingWaiting = "waiting"
+awaitingAnswered = "answered"
+
+{- | Whether this report is waiting on a reply, and whether one has arrived.
+
+Any reply after the mark counts, not only the reporter's, because a reply from
+the board side takes the mark off as it is written -- so by the time this is
+read, a comment that is newer than the mark came from somebody else.
+-}
+awaitingState :: Viewer -> Report -> Maybe UTCTime -> Maybe Text
+awaitingState viewer report latestComment = do
+  guard viewer.admin
+  askedAt <- reportAwaitingResponseAt report
+  pure $ if maybe False (> askedAt) latestComment then awaitingAnswered else awaitingWaiting
+
+{- | Take the waiting mark off, because the report has just been acted on.
+
+Empty when there is no mark, so an ordinary edit does not write a column it
+would only be setting to what it already is.
+-}
+clearAwaiting :: Report -> [P.Update Report]
+clearAwaiting report =
+  [ReportAwaitingResponseAt P.=. Nothing | isJust (reportAwaitingResponseAt report)]
+
 eventComment, eventStatus :: Text
 eventComment = "comment"
 eventStatus = "status"
@@ -206,6 +237,12 @@ data ReportRow = ReportRow
   , reportRowAuthorAccount :: Bool
   -- ^ The name above belongs to an account here, rather than to a GitHub login.
   , reportRowBlocking :: Bool
+  , reportRowAwaitingResponse :: Maybe Text
+  {- ^ 'awaitingWaiting' while the board is waiting to hear back on this
+  report, 'awaitingAnswered' once a reply has come in since, and Nothing when
+  nobody is waiting on anything. Admin-only: it is a note the board keeps for
+  itself about its own queue, and every signed-in player can read the tracker.
+  -}
   , reportRowHidden :: Bool
   , reportRowDuplicateOf :: Maybe Int
   , reportRowComments :: Int
@@ -646,6 +683,8 @@ postApiV1ReportsR = do
           , reportGameName = snd . snd <$> game
           , reportGameStep = fst . snd <$> game
           , reportExportUrl = export
+          , -- Nobody is waiting on a reply to a report nobody has read yet.
+            reportAwaitingResponseAt = Nothing
           , reportPosition = 0
           , reportCreatedAt = now
           , reportUpdatedAt = now
@@ -670,6 +709,11 @@ Anyone signed in may: the tracker is public, and "I have this too, and here is
 what I was doing" is the reply that fixes bugs. Replying touches the report,
 which puts it back at the top of the list and marks it unread for everyone else
 following it.
+
+A reply from an admin takes the waiting mark off, because it is the board
+asking again rather than the answer it was waiting for. That is also what lets
+'awaitingState' treat any later reply as the answer without having to ask who
+wrote it.
 -}
 postApiV1ReportCommentsR :: Int -> Handler ReportDetail
 postApiV1ReportCommentsR number = do
@@ -691,7 +735,9 @@ postApiV1ReportCommentsR number = do
         , reportEventStatus = Nothing
         , reportEventCreatedAt = now
         }
-    P.update reportId [ReportUpdatedAt P.=. now]
+    P.update reportId
+      $ (ReportUpdatedAt P.=. now)
+      : [u | viewer.admin, u <- clearAwaiting report]
   markSeen userId reportId now
   notifySubscribers
     viewer
@@ -770,12 +816,15 @@ postApiV1ReportReopenR number = do
         }
     P.update
       reportId
-      [ ReportStatus P.=. reopenStatus
-      , ReportDuplicateOfId P.=. Nothing
-      , -- To the top of the column it has come back to, as a move by hand does.
-        ReportPosition P.=. 0
-      , ReportUpdatedAt P.=. movedAt
-      ]
+      $ [ ReportStatus P.=. reopenStatus
+        , ReportDuplicateOfId P.=. Nothing
+        , -- To the top of the column it has come back to, as a move by hand does.
+          ReportPosition P.=. 0
+        , ReportUpdatedAt P.=. movedAt
+        ]
+      -- A move is a move, whoever made it: the card has changed, so the
+      -- waiting mark goes with it, exactly as a move across the board does.
+      <> clearAwaiting report
   markSeen userId reportId movedAt
   {- One mail for the pair of them: a reopen is one thing that happened, and
   the reply is the reason it did. -}
@@ -929,6 +978,11 @@ data ReportPut = ReportPut
   -}
   , reportPutHidden :: Maybe Bool
   , reportPutBlocking :: Maybe Bool
+  , reportPutAwaitingResponse :: Maybe Bool
+  {- ^ Put the waiting mark on, or take it off by hand. Sent on its own: any
+  other change in the same request clears the mark instead, which is the rule
+  the board works by -- see 'putApiV1AdminReportR'.
+  -}
   }
 
 instance FromJSON ReportPut where
@@ -944,6 +998,8 @@ instance FromJSON ReportPut where
       .:? "hidden"
       <*> o
       .:? "blocking"
+      <*> o
+      .:? "awaitingResponse"
 
 {- | Move a card, or change what it is.
 
@@ -952,6 +1008,18 @@ stream as the replies, and mails whoever asked to be told; nothing else here
 does either, because nothing else is addressed to them. A card moved into a
 column goes to the top of it, which is where the thing just decided about
 belongs.
+
+Anything else in this request takes the waiting mark off. A card that has moved
+is a card somebody has just dealt with, and a mark that survived that would go
+on saying the board is waiting on an answer to a question it has stopped
+asking.
+
+Sending a field the report already agrees with does nothing at all -- no event,
+no mail, no @updatedAt@ -- and still answers 200 with the card as it stands.
+Setting the same column twice is ordinary for a caller that is not a person
+(@/investigate-report@ claims its card on every run), and the two wrong answers
+to it are a 400, which would stop the caller, and a write, which would tell
+everybody following the report that something happened.
 -}
 putApiV1AdminReportR :: ReportId -> Handler ReportRow
 putApiV1AdminReportR reportId = do
@@ -964,22 +1032,50 @@ putApiV1AdminReportR reportId = do
   duplicateOf <- traverse (traverse (resolveDuplicate reportId)) (reportPutDuplicateOf edit)
   now <- liftIO getCurrentTime
   let
-    moved = case status of
-      Just s | s /= reportStatus report -> Just s
-      _ -> Nothing
+    {- Whether the request named a field at all, which is a different question
+    from whether it changed anything: naming none is the 400 below, and naming
+    only what is already true is the no-op. -}
+    requested =
+      isJust status
+        || isJust kind
+        || isJust duplicateOf
+        || isJust (reportPutHidden edit)
+        || isJust (reportPutBlocking edit)
+        || isJust (reportPutAwaitingResponse edit)
+    -- Each field as far as it differs from what is stored.
+    moved = status >>= \s -> s <$ guard (s /= reportStatus report)
+    rekinded = kind >>= \k -> k <$ guard (k /= reportKind report)
+    relinked = duplicateOf >>= \d -> d <$ guard (d /= reportDuplicateOfId report)
+    rehidden = reportPutHidden edit >>= \h -> h <$ guard (h /= reportHidden report)
+    reblocked = reportPutBlocking edit >>= \b -> b <$ guard (b /= reportBlocking report)
     changes =
       catMaybes
-        [ (ReportStatus P.=.) <$> status
-        , (ReportKind P.=.) <$> kind
-        , (ReportDuplicateOfId P.=.) <$> duplicateOf
-        , (ReportHidden P.=.) <$> reportPutHidden edit
-        , (ReportBlocking P.=.) <$> reportPutBlocking edit
+        [ (ReportStatus P.=.) <$> moved
+        , (ReportKind P.=.) <$> rekinded
+        , (ReportDuplicateOfId P.=.) <$> relinked
+        , (ReportHidden P.=.) <$> rehidden
+        , (ReportBlocking P.=.) <$> reblocked
         , {- To the top of whatever column it landed in: the reorder endpoint
           writes positions from 1 up, so anything below that is first. -}
           (ReportPosition P.=. 0) <$ moved
         ]
-  when (null changes)
-    $ invalidArgs ["Nothing to change: send a status, a kind, a duplicateOf, hidden or blocking"]
+    {- Setting the mark is its own act and nothing else in the request; any
+    other change clears it. Both write the same column, so they are decided
+    here rather than left to fight it out in the update list. -}
+    marking = case reportPutAwaitingResponse edit of
+      Just True -> [ReportAwaitingResponseAt P.=. Just now]
+      Just False -> [ReportAwaitingResponseAt P.=. Nothing]
+      Nothing -> if null changes then [] else clearAwaiting report
+    {- A mark set or taken off on its own leaves @updatedAt@ alone. It is the
+    board's note to itself: touching the report would push it back to the top
+    of the public list and show as unread to everyone following it, which
+    announces to the reporter that something happened when nothing did. -}
+    touched = [ReportUpdatedAt P.=. now | not (null changes)]
+    updates = touched <> changes <> marking
+  unless requested
+    $ invalidArgs
+      [ "Nothing to change: send a status, a kind, a duplicateOf, hidden, blocking or awaitingResponse"
+      ]
   updated <- runDB do
     for_ moved \s ->
       P.insert_
@@ -992,8 +1088,11 @@ putApiV1AdminReportR reportId = do
           , reportEventStatus = Just s
           , reportEventCreatedAt = now
           }
-    P.updateGet reportId ((ReportUpdatedAt P.=. now) : changes)
-  markSeen adminId reportId now
+    if null updates then pure report else P.updateGet reportId updates
+  {- Nothing to have seen where nothing happened, and marking it seen anyway
+  would take this admin's own unread flag off a report whose news is somebody
+  else's reply. -}
+  unless (null updates) $ markSeen adminId reportId now
   {- The report as it now is, not as it was: the same request may have hidden
   it, and who may be told depends on that. -}
   for_ moved $ notifyMoved viewer (Entity reportId updated)
@@ -1032,9 +1131,10 @@ needing fractions, and makes a reorder idempotent: the same list written twice
 is the same column.
 
 Cards named here are also moved into the column, so a drag between columns is
-one call. A card that moves writes a status event like any other move; one that
-only slides past its neighbours writes nothing, since where a card sits in a
-column is not news for the person who filed it.
+one call. A card that moves writes a status event like any other move, and
+loses its waiting mark for the same reason a move through 'putApiV1AdminReportR'
+does; one that only slides past its neighbours writes nothing, since where a
+card sits in a column is not news for the person who filed it.
 -}
 putApiV1AdminReportsOrderR :: Handler Aeson.Value
 putApiV1AdminReportsOrderR = do
@@ -1067,7 +1167,10 @@ putApiV1AdminReportsOrderR = do
                 }
           P.update reportId
             $ (ReportPosition P.=. fromIntegral index)
-            : [u | changed, u <- [ReportStatus P.=. status, ReportUpdatedAt P.=. now]]
+            : [ u
+              | changed
+              , u <- [ReportStatus P.=. status, ReportUpdatedAt P.=. now] <> clearAwaiting previous
+              ]
           pure $ Entity reportId previous <$ guard changed
   -- Same reason as above: a move is not news for whoever made it.
   for_ moved \(Entity reportId _) -> markSeen adminId reportId now
@@ -1207,6 +1310,8 @@ postApiV1AdminReportsImportR = do
           , reportGameName = Nothing
           , reportGameStep = Nothing
           , reportExportUrl = lineValue "file:" (issueImportBody issue)
+          , -- Not a thing GitHub recorded, so an imported issue arrives unmarked.
+            reportAwaitingResponseAt = Nothing
           , reportPosition = 0
           , reportCreatedAt = issueImportCreatedAt issue
           , reportUpdatedAt = fromMaybe (issueImportCreatedAt issue) (issueImportUpdatedAt issue)
@@ -1457,14 +1562,17 @@ decorate viewer entities = do
       Map.fromList
         . map (\(Entity k u) -> (k, userUsername u))
         <$> P.selectList [UserId P.<-. authorIds] []
+    {- How many replies, and when the last one landed. The same grouped scan
+    answers both, and the second is what turns a waiting card into an answered
+    one -- see 'awaitingState'. -}
     counts <-
       Map.fromList
-        . map (\(Value k, Value n) -> (k, n))
+        . map (\(Value k, Value n, Value latest) -> (k, (n, latest)))
         <$> select do
           e <- from $ table @ReportEvent
           where_ $ e.reportId `in_` valList ids &&. e.kind ==. val eventComment
           groupBy e.reportId
-          pure (e.reportId, countRows @Int)
+          pure (e.reportId, countRows @Int, max_ e.createdAt)
     {- The whole row rather than its timestamp: a viewer's state on a report is
     when they last looked AND whether they want it mailed to them, and both are
     read off the same row. -}
@@ -1500,6 +1608,8 @@ decorate viewer entities = do
     [ let report = entityVal entity
           reportId = entityKey entity
           mine = Map.lookup reportId views
+          replies = Map.lookup reportId counts
+          latestComment = snd =<< replies
           following =
             reportAuthorId report == Just viewer.userId || reportId `elem` followed
        in ReportRow
@@ -1513,9 +1623,10 @@ decorate viewer entities = do
                   <|> reportAuthorName report
             , reportRowAuthorAccount = isJust (reportAuthorId report)
             , reportRowBlocking = reportBlocking report
+            , reportRowAwaitingResponse = awaitingState viewer report latestComment
             , reportRowHidden = reportHidden report
             , reportRowDuplicateOf = (`Map.lookup` duplicates) =<< reportDuplicateOfId report
-            , reportRowComments = fromMaybe 0 (Map.lookup reportId counts)
+            , reportRowComments = maybe 0 fst replies
             , reportRowUnread =
                 following
                   && maybe True ((< reportUpdatedAt report) . reportViewViewedAt) mine
