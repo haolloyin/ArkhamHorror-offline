@@ -83,6 +83,76 @@ getMaybeIntField field (Object obj) =
     _ -> Nothing
 getMaybeIntField _ _ = Nothing
 
+{- | The first database step belonging to the scenario now being played.
+
+@gameScenarioSteps@ counts steps within the current scenario and
+@gameUndoScenarioStep@ is its value at that scenario's first step, so the
+distance back to the first step is the same in both counters. That is the same
+assumption 'stepBackToScenarioStep' makes, and it holds: the two advance
+one-for-one (an answer bumps the game's step and parks the engine on a question,
+which bumps scenarioSteps), and 'StartScenario' resets scenarioSteps to 0 and
+undoScenarioStep to 1 together.
+
+Below this step the log describes an EARLIER scenario. Those steps were not
+retired -- an undo rewinds the game's step counter and the next action reuses the
+numbers above it (see 'stepBackToRawStep' and the insert in
+@Api.Handler.Arkham.Games.Shared@) -- so a step from down there is ambiguous as
+well as drastic, and #6079 is what happens when one is honoured: a game four
+scenarios into The Forgotten Age was thrown back to Threads of Fate.
+
+A game saved before @gameUndoScenarioStep@ existed falls back to 1, which gives
+the whole-game floor those games have always had.
+
+'Nothing' when @gameScenarioSteps@ is 0, which is not a floor of "everything is
+out of bounds" -- it is no information. A save predating the field decodes to 0
+(see the @.!= 0@ in @Arkham.Game.Json@), and a scenario reports 0 until the
+engine first parks on a question, so computing a floor from it would refuse
+every log-line undo in games that have always allowed them. There is nothing
+inside such a scenario to undo back to yet anyway, and the "not in the past"
+check still applies.
+
+__This is the fallback, not the first choice.__ The two counters are only
+*nearly* in lockstep: the game's step advances on every answer handled, while
+scenarioSteps advances when the engine parks on a question, so an answer that
+resolves without asking anything -- setup is full of them -- moves one and not
+the other. In a real local game the step was 52 against 46 scenarioSteps, six
+apart. The drift always makes this read LOW, so it is safe (it never refuses an
+undo inside the scenario) but it can sit a handful of steps inside the previous
+one. 'scenarioLogFloor' is exact where it is available and is preferred.
+-}
+getScenarioFirstStep :: Int -> Json.Value -> Maybe Int
+getScenarioFirstStep rawStep v
+  | steps <= 0 = Nothing
+  | otherwise = Just $ rawStep - (steps - fromMaybe 1 (getMaybeIntField "gameUndoScenarioStep" v))
+ where
+  steps = getScenarioSteps v
+
+{- | The step of the newest scenario banner in a game's log.
+
+The banner is the first row the current scenario writes, so every log row
+belonging to this scenario is at or above it -- which makes it an exact floor
+for "undo back to here" and refuses nothing the player could legitimately aim
+at. It is the same row @Api.Handler.Arkham.Game.LogExport@ builds its sections
+from, and the client reads the same banner out of the log it already holds, so
+both ends agree on where the scenario starts without a second source of truth.
+
+'Nothing' for a log that predates the banners, which is most long-running
+campaigns; 'getScenarioFirstStep' is the fallback there.
+-}
+scenarioLogFloor :: ArkhamGameId -> DB (Maybe Int)
+scenarioLogFloor gameId = do
+  rows <- select do
+    e <- from $ table @ArkhamLogEntry
+    where_ $ e.arkhamGameId ==. val gameId
+    -- Parenthesised: `like` is infixr 2, as Admin/Users.hs notes.
+    where_ $ e.body `like` (val "$log.scenarioBegins" ++. (%))
+    orderBy [desc e.step]
+    limit 1
+    pure e.step
+  pure $ case rows of
+    (Value s : _) -> Just s
+    _ -> Nothing
+
 {- | Single-step undo. Optimized to avoid the expensive Game<->Value round-trip:
 fetches game state as raw JSON (ArkhamGameRaw), applies the patch at the Value
 level, then deserializes to Game exactly once for the return value.
@@ -315,13 +385,19 @@ action ran, so landing on that step is exactly "put the game back to just
 before this line". The log delete inside 'stepBackToGameStep' is @>= toStep@,
 so the chosen line and everything after it go with it.
 
-The target is still clamped to the Epic undo floor and refused if it is not
-actually in the past, so a stale log panel cannot roll a game forwards or past
-a cross-group act advance.
+The target is clamped to the Epic undo floor, refused if it is not actually in
+the past, refused if it is outside the scenario being played, and refused if the
+log row it came from has moved since the client read it -- so a stale log panel
+can neither roll a game forwards, nor past a cross-group act advance, nor out of
+its own scenario. See 'stepBackToGameStep'.
 -}
 putApiV1ArkhamGameUndoStepR :: ArkhamGameId -> Int -> Handler ()
-putApiV1ArkhamGameUndoStepR gameId targetStep =
-  multiStepUndoHandler (stepBackToGameStep targetStep) gameId
+putApiV1ArkhamGameUndoStepR gameId targetStep = do
+  -- The seq of the log row the client clicked, so the step can be checked
+  -- against the row it came from. Absent from an older client; see
+  -- 'stepBackToGameStep'.
+  mSeq <- (>>= (readMaybe . T.unpack)) <$> lookupGetParam "seq"
+  multiStepUndoHandler (stepBackToGameStep targetStep mSeq) gameId
 
 {- | Shared handler logic for multi-step undo endpoints. Reseeds the game,
 replaces the row with an updated `updatedAt`, and rebroadcasts the
@@ -442,16 +518,63 @@ stepBackToScenarioStep userId gameId rawGame targetStep = do
 
 {- | Multi-step undo to an absolute game step, which is what a log entry names.
 Locks and fetches like the other entry points, then shares the body below.
+
+Unlike every other entry point this one is handed a raw step by the client
+rather than deriving it from the game, so it is the only one that can be asked
+to land somewhere the game has no business going. Two checks before it does
+(#6079):
+
+* the step must be in the scenario being played -- see 'getScenarioFirstStep';
+* if the client says which log row it clicked, that row must still be at that
+  step. Steps are reused after an undo, so a step the client read before a
+  rewrite can name a completely different event by the time it is sent.
+
+@mSeq@ is optional because a client that predates it sends no seq; such a
+request gets the scenario floor but not the staleness check.
 -}
 stepBackToGameStep
   :: Int
+  -> Maybe Int
   -> UserId
   -> ArkhamGameId
   -> DB (Either Json.Value (ArkhamGame, Maybe (ArkhamEpicEventId, SharedEventState)))
-stepBackToGameStep targetStep userId gameId = do
+stepBackToGameStep targetStep mSeq userId gameId = do
   lockGame gameId
   rawGame <- get404 (ArkhamGameRawKey gameId)
-  stepBackToRawStep userId gameId rawGame targetStep
+  -- The banner is exact; the counter arithmetic is the fallback for a log too
+  -- old to have one. See 'scenarioLogFloor'.
+  mBanner <- scenarioLogFloor gameId
+  let mFirstStep =
+        mBanner <|> getScenarioFirstStep (arkhamGameRawStep rawGame) rawGame.currentData
+  runExceptT do
+    for_ mFirstStep \firstStep ->
+      when (targetStep < firstStep)
+        $ throwError
+        $ object
+          [ "error" .= ("Can't undo past the start of this scenario" :: Text)
+          , "scenarioFirstStep" .= firstStep
+          , "requestedStep" .= targetStep
+          ]
+    {- The row the client clicked, if it told us. A mismatch means its log view
+    describes a game state that no longer exists, so the step it derived from
+    that view means nothing here -- refuse rather than rewind to whatever
+    happens to live at that number now. -}
+    for_ mSeq \s -> do
+      rows <- lift $ select do
+        entries <- from $ table @ArkhamLogEntry
+        where_ $ entries.arkhamGameId ==. val gameId
+        where_ $ entries.seq ==. just (val s)
+        pure entries.step
+      case rows of
+        [Value step'] | step' == targetStep -> pure ()
+        _ ->
+          throwError
+            $ object
+              [ "error" .= ("This log entry is out of date; reload the game" :: Text)
+              , "requestedStep" .= targetStep
+              , "seq" .= s
+              ]
+    ExceptT $ stepBackToRawStep userId gameId rawGame targetStep
 
 {- | The shared body: revert every step above @requestedStep@. Caller is
 responsible for having locked the game and fetched the raw game state.

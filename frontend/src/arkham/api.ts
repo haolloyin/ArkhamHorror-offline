@@ -1815,10 +1815,20 @@ export const undoRound = (gameId: string): Promise<void> =>
   undoRequest(`arkham/games/${gameId}/undo/round`, UNDO_MULTI_TIMEOUT_MS)
 
 /* Undo back to the game step a log entry was written under: everything from
- * that entry onwards is reverted. The server refuses a step that is not in the
- * past, so a stale panel cannot roll a game forwards. */
-export const undoToStep = (gameId: string, step: number): Promise<void> =>
-  undoRequest(`arkham/games/${gameId}/undo/step/${step}`, UNDO_MULTI_TIMEOUT_MS)
+ * that entry onwards is reverted.
+ *
+ * `seq` identifies the row the step was read off, and the server refuses the
+ * undo if that row is no longer at that step. A step number alone is not an
+ * identity: an undo rewinds the game's step counter and later play reuses the
+ * numbers above it, so a step read from a panel that has since gone stale can
+ * name a completely different event. #6079 is a game that was thrown back four
+ * scenarios that way. The server also refuses a step outside the scenario being
+ * played, and one that is not in the past. */
+export const undoToStep = (gameId: string, step: number, seq?: number | null): Promise<void> =>
+  undoRequest(
+    `arkham/games/${gameId}/undo/step/${step}${seq && seq > 0 ? `?seq=${seq}` : ''}`,
+    UNDO_MULTI_TIMEOUT_MS,
+  )
 
 /* Where a game's undo history is.
  *

@@ -213,6 +213,8 @@
   "triggersForcedAbility": "{investigator} triggers a Forced ability on {source}",
   "triggersHauntedAbility": "{investigator} triggers a Haunted ability on {source}",
   "turn": "{investigator}'s turn",
+  "undoAcrossScenarioConfirm": "This entry is from an EARLIER SCENARIO. Undoing to it takes the whole campaign back out of the scenario you are playing, to just before \"{entry}\", and everything since — including any scenario you have finished — is lost for good. Are you sure?",
+  "undoAcrossScenarioConfirmPlain": "This entry is from an EARLIER SCENARIO. Undoing to it takes the whole campaign back out of the scenario you are playing, and everything since — including any scenario you have finished — is lost for good. Are you sure?",
   "undoToHere": "Undo back to here",
   "undoToHereConfirm": "Undo everything from this point on? The game goes back to just before \"{entry}\".",
   "undoToHereConfirmPlain": "Undo everything from this point on?",

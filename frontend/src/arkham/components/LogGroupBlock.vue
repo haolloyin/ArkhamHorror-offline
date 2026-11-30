@@ -27,11 +27,13 @@ const props = defineProps<{
   isTail: (path: string) => boolean
   isPinned: (path: string) => boolean
   canUndo?: boolean
+  /* The first game step of the scenario being played; see GameLog. */
+  scenarioFirstStep?: number | null
 }>()
 
 const emit = defineEmits<{
   toggle: [path: string, open: boolean]
-  undo: [step: number, label: string]
+  undo: [step: number, label: string, seq: number | null]
 }>()
 
 /* The header sits at the top of the block for its whole life, and the summary
@@ -57,9 +59,14 @@ const bandStats = computed(() =>
 const hasDetail = computed(() => props.group.members.length > 0)
 const open = computed(() => hasDetail.value && props.isOpen(props.path))
 
-const undoStep = computed(() =>
-  props.canUndo && band.value?.step != null ? band.value.step : null,
-)
+/* As in GameLogEntry: a block from an earlier scenario offers no undo (#6079). */
+const undoStep = computed(() => {
+  const step = band.value?.step
+  if (!props.canUndo || step == null) return null
+  const first = props.scenarioFirstStep
+  if (first !== null && first !== undefined && step < first) return null
+  return step
+})
 
 function toggle() {
   if (hasDetail.value) emit('toggle', props.path, !open.value)
@@ -77,7 +84,8 @@ function bandLabel(): string {
 }
 
 function requestUndo() {
-  if (undoStep.value !== null) emit('undo', undoStep.value, bandLabel())
+  /* Step plus the band row's seq: see GameLogEntry.requestUndo (#6079). */
+  if (undoStep.value !== null) emit('undo', undoStep.value, bandLabel(), band.value?.seq || null)
 }
 </script>
 
@@ -111,8 +119,9 @@ function requestUndo() {
           :is-tail="isTail"
           :is-pinned="isPinned"
           :can-undo="false"
+          :scenario-first-step="scenarioFirstStep"
           @toggle="(p, o) => emit('toggle', p, o)"
-          @undo="(step, label) => emit('undo', step, label)"
+          @undo="(step, label, seq) => emit('undo', step, label, seq)"
         />
         <GameLogEntry
           v-else

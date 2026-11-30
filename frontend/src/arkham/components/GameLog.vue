@@ -32,12 +32,18 @@ const props = withDefaults(
        presentation choice -- "this line is about your hand, not the table's" --
        and not a confidentiality boundary. Treat it as such. */
     playerId?: string | null
+    /* The first game step of the scenario being played. An entry below it is
+       from an earlier scenario, so it offers no undo -- undoing to one rewinds
+       the campaign out of the scenario it is in (#6079). Null means the log has
+       no scenario banners to derive it from, i.e. "cannot tell": the control
+       stays, and the server is the one that refuses. */
+    scenarioFirstStep?: number | null
   }>(),
-  { canUndo: false, canChat: false, playerId: null },
+  { canUndo: false, canChat: false, playerId: null, scenarioFirstStep: null },
 )
 
 const emit = defineEmits<{
-  undo: [step: number, label: string]
+  undo: [step: number, label: string, seq: number | null]
   say: [text: string]
   loadOlder: [beforeSeq: number]
 }>()
@@ -211,8 +217,9 @@ watch(
             :is-tail="isTail"
             :is-pinned="isPinned"
             :can-undo="canUndo"
+            :scenario-first-step="scenarioFirstStep"
             @toggle="onToggle"
-            @undo="(step, label) => emit('undo', step, label)"
+            @undo="(step, label, seq) => emit('undo', step, label, seq)"
           />
           <LogGroupBlock
             v-else
@@ -222,8 +229,9 @@ watch(
             :is-tail="isTail"
             :is-pinned="isPinned"
             :can-undo="canUndo"
+            :scenario-first-step="scenarioFirstStep"
             @toggle="onToggle"
-            @undo="(step, label) => emit('undo', step, label)"
+            @undo="(step, label, seq) => emit('undo', step, label, seq)"
           />
         </template>
       </ul>
