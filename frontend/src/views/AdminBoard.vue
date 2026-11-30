@@ -14,6 +14,10 @@
  *
  * A drop sends the destination column in its new order and the server rewrites
  * the positions from 1, so the same drop twice is the same column.
+ *
+ * There is no socket on this page: the board re-reads itself once a minute,
+ * and again whenever the tab is come back to, so one left open all afternoon
+ * is not quietly answering for lunchtime.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -34,27 +38,104 @@ const menuFor = ref<string | null>(null)
 
 const kind = computed<Api.ReportKind>(() => (route.params.kind === 'feature' ? 'feature' : 'bug'))
 
+/* Which game's board this is. Carried by the route rather than a control on
+ * the page, so the two boards are two addresses: a link to a third edition
+ * card lands on the board that card is actually on, and a reload stays where
+ * it was. `AdminBoard3ed` is the same component under a second path -- the
+ * boards differ in which rows they read, and in nothing else. */
+const product = computed<Api.ReportProduct>(() => (route.meta.product === '3ed' ? '3ed' : 'lcg'))
+
+/* The route to stay on when switching bugs/features, so changing tab does not
+ * silently move between games. */
+const boardRoute = computed(() => (product.value === '3ed' ? 'AdminBoard3ed' : 'AdminBoard'))
+
+const PRODUCTS = ['lcg', '3ed'] as Api.ReportProduct[]
+const routeFor = (which: Api.ReportProduct) => (which === '3ed' ? 'AdminBoard3ed' : 'AdminBoard')
+
 /* The column that "deployed" empties. Named rather than written into the
  * template twice, since the button and what it acts on must agree. */
 const DEPLOYING = 'pending-deploy'
 
-const load = async () => {
+/* `quiet` is a poll rather than an opening read: a poll that fails leaves the
+ * board that is already on screen alone, because a minute-old board is a
+ * better answer than an error message, and the next tick will say so if the
+ * server really is gone. The first read has nothing to fall back on, so it
+ * still reports. */
+const load = async ({ quiet = false } = {}) => {
   try {
-    board.value = await Api.fetchReportBoard()
+    board.value = await Api.fetchReportBoard(product.value)
     failed.value = false
+    pruneSelection()
   } catch {
-    failed.value = true
+    if (!quiet || !board.value) failed.value = true
   } finally {
     loading.value = false
   }
+}
+
+// --- re-reading the board on its own ---------------------------------------
+
+/* New cards, new comments and anything moved from the report pages or by a
+ * skill all arrive the same way: the one GET this page opens with, again. One
+ * read a minute is cheaper than the habit of reloading by hand, and it is the
+ * difference between a tracker and a screenshot of one.
+ *
+ * A chain of timeouts rather than an interval, so a slow read delays the next
+ * one instead of overlapping it. */
+const REFRESH_EVERY = 60_000
+
+/* A tick skipped because something was in hand comes back round quickly
+ * instead of waiting out another whole minute: a menu held open for fifty
+ * seconds would otherwise cost two minutes of staleness for a gesture that
+ * only wanted one. */
+const RETRY_SOON = 5_000
+let refreshTimer: ReturnType<typeof setTimeout> | null = null
+
+/* Nothing is pulled out from under a gesture already in progress. A reload
+ * mid-drag swaps out the card in hand -- the drag the browser owns no longer
+ * matches the list the drop is measured against. A column reordered while a
+ * card menu is open slides the buttons under the pointer, which turns the next
+ * click into a move nobody asked for. A write already reloads when it lands.
+ * A hidden tab is nobody looking, and `visibilitychange` catches it up. */
+const busyWithSomething = () =>
+  !!dragging.value || working.value || menuFor.value !== null || document.hidden
+
+const refresh = async () => {
+  if (busyWithSomething()) return scheduleRefresh(RETRY_SOON)
+  await load({ quiet: true })
+  scheduleRefresh()
+}
+
+const scheduleRefresh = (delay = REFRESH_EVERY) => {
+  if (refreshTimer) clearTimeout(refreshTimer)
+  refreshTimer = setTimeout(refresh, delay)
+}
+
+/* Coming back to the tab is both the moment the board is most out of date and
+ * the moment someone is about to act on it, so it does not sit out the rest of
+ * the minute first. Going away reschedules too, which is harmless. */
+const onVisibility = () => {
+  if (!document.hidden) refresh()
 }
 
 onMounted(async () => {
   await load()
   await nextTick()
   measure()
+  scheduleRefresh()
 })
-watch(kind, () => (menuFor.value = null))
+document.addEventListener('visibilitychange', onVisibility)
+watch([kind, product], () => (menuFor.value = null))
+
+/* A different game is a different set of cards, so the board is re-read rather
+ * than filtered: `closedOnBoard` is a per-board limit on the server, and the
+ * two boards' archives are not interchangeable. Loading again, because the
+ * board on screen belongs to the game being left. */
+watch(product, async () => {
+  loading.value = true
+  board.value = null
+  await load()
+})
 
 const ofKind = (which: Api.ReportKind) =>
   (board.value?.reports ?? []).filter((report) => report.kind === which)
@@ -100,7 +181,7 @@ const dragNear = (event: DragEvent) => {
   else if (event.clientX > box.right - 70) el.scrollBy({ left: 18 })
 }
 
-watch([statuses, kind], async () => {
+watch([statuses, kind, product], async () => {
   await nextTick()
   measure()
 })
@@ -109,6 +190,8 @@ window.addEventListener('resize', measure)
 onBeforeUnmount(() => {
   window.removeEventListener('resize', measure)
   window.removeEventListener('keydown', onKeydown)
+  document.removeEventListener('visibilitychange', onVisibility)
+  if (refreshTimer) clearTimeout(refreshTimer)
   endDrag()
 })
 
@@ -391,9 +474,19 @@ const clearSelection = () => {
   anchor = null
 }
 
+/* Ids outlive the cards they name. A card deleted or re-kinded somewhere else
+ * between two polls would otherwise stay in the count for ever, while every
+ * action skipped it -- the bar would read "3 selected" over two cards. */
+const pruneSelection = () => {
+  if (selected.value.size === 0) return
+  const live = new Set((board.value?.reports ?? []).map((report) => report.id))
+  const next = new Set([...selected.value].filter((id) => live.has(id)))
+  if (next.size !== selected.value.size) selected.value = next
+}
+
 /* The other board's cards are not in front of you, and a selection you cannot
  * see is a selection you will act on by accident. */
-watch(kind, clearSelection)
+watch([kind, product], clearSelection)
 
 const onKeydown = (event: KeyboardEvent) => {
   if (event.key === 'Escape' && anySelected.value) clearSelection()
@@ -458,13 +551,29 @@ const remove = async (report: Api.Report) => {
 <template>
   <div class="board-page">
     <header class="masthead">
+      <!-- Which game, then which kind within it. Two levels because they are
+           two different questions: the game decides which cards exist, the
+           tab decides which of them is on screen. -->
+      <nav class="products" :aria-label="$t('reports.board.products.label')">
+        <RouterLink
+          v-for="which in PRODUCTS"
+          :key="which"
+          class="product"
+          :class="{ on: product === which }"
+          :to="{ name: routeFor(which), params: { kind } }"
+        >
+          <font-awesome-icon :icon="which === '3ed' ? 'dice-d20' : 'layer-group'" />
+          {{ $t(`reports.board.products.${which}`) }}
+        </RouterLink>
+      </nav>
+
       <nav class="boards">
         <RouterLink
           v-for="tab in (['bug', 'feature'] as Api.ReportKind[])"
           :key="tab"
           class="tab"
           :class="{ on: kind === tab }"
-          :to="{ name: 'AdminBoard', params: { kind: tab } }"
+          :to="{ name: boardRoute, params: { kind: tab } }"
         >
           <font-awesome-icon :icon="tab === 'feature' ? 'lightbulb' : 'bug'" />
           {{ $t(`reports.board.${tab}s`) }}
@@ -666,6 +775,38 @@ const remove = async (report: Api.Report) => {
 </template>
 
 <style scoped>
+/* Quieter than the bug/feature tabs below it: which game you are looking at
+   changes rarely, and it should not read as loud as the tab you change all
+   day. */
+.products {
+  display: flex;
+  gap: 4px;
+  margin-right: 10px;
+}
+
+.product {
+  align-items: center;
+  border-radius: 3px;
+  color: #8e94a3;
+  display: flex;
+  font-size: 0.78rem;
+  gap: 6px;
+  padding: 5px 10px;
+  text-decoration: none;
+  text-transform: uppercase;
+  transition: color 0.15s, background 0.15s;
+}
+
+.product:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #c4b5fd;
+}
+
+.product.on {
+  background: rgba(255, 255, 255, 0.08);
+  color: #e8e8e8;
+}
+
 /* The page is the board: it fills the admin shell's content area exactly, and
    nothing outside a column scrolls. Three nested scrollers -- the page, the row
    of columns and the column -- is what made the wheel land on whichever one
