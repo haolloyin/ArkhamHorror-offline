@@ -98,6 +98,7 @@ const storyQuestionOverride = computed(() =>
       v-if="continueCampaign"
       :game="game"
       :scenario="game.scenario ?? undefined"
+      :playerId="playerId"
       :canUpgradeDecks="continueCampaign.canUpgradeDecks"
       :step="continueCampaign.nextStep"
       :chooseSideStory="continueCampaign.chooseSideStory"

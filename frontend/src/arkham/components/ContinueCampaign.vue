@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { inject, computed, ref, onMounted, watch, type Ref } from 'vue'
+import { inject, computed, ref, onMounted, onUnmounted, watch, type Ref } from 'vue'
 import { toCamelCase, scenarioSetIcon } from '@/arkham/helpers'
+import { localizedInvestigatorName } from '@/arkham/investigatorName'
 import { Game } from '@/arkham/types/Game'
 import { scenarioIdToI18n } from '@/arkham/types/Scenario'
 import type { Campaign } from '@/arkham/types/Campaign'
@@ -59,11 +60,27 @@ const alpha = ref(false)
 const dev = isDevBuild()
 const isBetaUser = computed(() => !!currentUser.value?.beta)
 const displayRuleOptions = computed(() => ({ alpha: alpha.value, beta: isBetaUser.value, dev }))
+/* The latch stops a double click answering twice, but an answer the server
+ * discards changes no step, so `stepKey` never fires and the latch would never
+ * clear -- one dropped click bricked every button on the screen (#6077). Let it
+ * go again if nothing has happened, so a dropped answer costs a retry rather
+ * than the session. The `canAct` gate below is what stops it being dropped. */
+const sentTimer = ref<ReturnType<typeof setTimeout> | null>(null)
+const releaseLatch = () => {
+  if (sentTimer.value !== null) clearTimeout(sentTimer.value)
+  sentTimer.value = null
+  hasSent.value = false
+}
 const sendOnce = (payload: unknown) => {
   if (hasSent.value) return
   hasSent.value = true
+  if (sentTimer.value !== null) clearTimeout(sentTimer.value)
+  sentTimer.value = setTimeout(releaseLatch, 15000)
   send(JSON.stringify(payload))
 }
+onUnmounted(() => {
+  if (sentTimer.value !== null) clearTimeout(sentTimer.value)
+})
 const normalizedContents = (step: CampaignStep): string => {
   switch (step.tag) {
     case 'ScenarioStep':
@@ -84,12 +101,12 @@ const normalizedContents = (step: CampaignStep): string => {
 }
 // reset the lock on a "fresh update" of the step (new step name/kind)
 onMounted(() => {
-  hasSent.value = false
+  releaseLatch()
   alpha.value = route.query.alpha !== undefined || localStorage.getItem('alpha') === 'true'
   if (route.query.alpha !== undefined) localStorage.setItem('alpha', 'true')
 })
 const stepKey = computed(() => `${props.step.tag}:${JSON.stringify(normalizedContents(props.step))}`)
-watch(stepKey, () => { hasSent.value = false })
+watch(stepKey, () => { releaseLatch() })
 const bonusXp = computed(() => props.campaign?.meta?.bonusXp ?? null)
 const scenario = computed(() => {
   if (props.step.tag === 'ScenarioStep') {
@@ -456,6 +473,38 @@ const holdsContinuation = computed(() => {
   return inner.tag === 'ContinueCampaign'
 })
 
+/* The seat the continuation is parked on. Read from the question map rather
+ * than `game.leadInvestigatorId`: the ask follows the lead, but a roster change
+ * (and HandleKilledOrInsaneInvestigators) re-asks it, so the map is the only
+ * thing that is true right now. */
+const continuationPlayerId = computed(() => {
+  for (const [pid, question] of Object.entries(props.game.question)) {
+    if (!question) continue
+    const inner = question.tag === 'QuestionLabel' ? question.question : question
+    if (inner.tag === 'ContinueCampaign') return pid
+  }
+  return null
+})
+
+const continuationHolderName = computed(() => {
+  const pid = continuationPlayerId.value
+  if (!pid) return null
+  const inv = investigators.value.find((i) => i.playerId === pid)
+  return inv ? localizedInvestigatorName(inv.name.title) : null
+})
+
+/* Whether this seat's click can actually land. Every other seat's answer is
+ * dropped server-side without a word (Entity/Answer.hs's "Wrong question type"
+ * -> Games/Shared.hs's `Unhandled`), and `sendOnce` latches on the first click,
+ * so offering the buttons to a non-lead killed the whole screen for them
+ * (#6077). Withheld only when the ask is demonstrably somebody ELSE's: with no
+ * ContinueCampaign question parked anywhere the screen is being shown off the
+ * scenario's own campaign step (StandaloneScenario), and hiding the buttons
+ * there would strand the only seat that can act. */
+const canAct = computed(
+  () => continuationPlayerId.value === null || continuationPlayerId.value === props.playerId
+)
+
 const canManageRoster = computed(() => !!props.campaign && holdsContinuation.value)
 const retired = computed(() => Object.values(props.game.retiredInvestigators ?? {}))
 const canRetire = computed(() => investigators.value.length > 1)
@@ -558,15 +607,15 @@ const setIcon = computed(() =>
           <h2>{{name}}</h2>
           <p v-if="scenarioOverlay" class="campaign-overlay-label">{{ t('sideStory.variant') }}</p>
         </div>
-        <div class="actions">
-          <button @click="startStep" :disable="hasSent">{{t('continue')}}</button>
-          <button v-if="canUpgrade" @click="upgradeDecks" :disable="hasSent">{{t('upgradeDecks')}}</button>
-          <button v-if="canChooseSideStory && standalones.length > 0" @click="openSideStories" :disable="hasSent">+ {{t('addSideScenario')}}</button>
+        <div v-if="canAct" class="actions">
+          <button @click="startStep" :disabled="hasSent">{{t('continue')}}</button>
+          <button v-if="canUpgrade" @click="upgradeDecks" :disabled="hasSent">{{t('upgradeDecks')}}</button>
+          <button v-if="canChooseSideStory && standalones.length > 0" @click="openSideStories" :disabled="hasSent">+ {{t('addSideScenario')}}</button>
           <button
             v-for="option in continueOptions"
             :key="option.key"
             @click="chooseContinueOption(option.key)"
-            :disable="hasSent"
+            :disabled="hasSent"
           >{{ t(option.label) }}</button>
           <SideStoryOption
             v-for="sideStory in promotedSideStories"
@@ -576,6 +625,9 @@ const setIcon = computed(() =>
             @select="loadSideStory"
           />
         </div>
+        <p v-else class="actions-waiting">
+          {{ continuationHolderName ? t('waitingForPlayer', { name: continuationHolderName }) : t('lobby.waitingForPlayers') }}
+        </p>
       </div>
       <div v-if="setIcon" class="next-step-icon"><img :src="setIcon" /></div>
     </div>
@@ -761,7 +813,30 @@ const setIcon = computed(() =>
         background: rgba(0, 0, 0, 0.5);
         cursor: pointer;
       }
+      /* `:disable` was a no-op attribute here, so a latched button stayed bright
+       * and clickable while every click was thrown away (#6077). */
+      &:disabled {
+        opacity: 0.5;
+        cursor: progress;
+        &:hover {
+          background: rgba(0, 0, 0, 0.3);
+        }
+      }
     }
+  }
+  /* Stands in for the actions on a seat that does not hold the continuation,
+   * so the panel keeps its shape instead of collapsing to the title. */
+  .actions-waiting {
+    flex: 1;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    margin: 0;
+    padding: 10px 20px;
+    font-size: 1.1em;
+    font-style: italic;
+    text-align: center;
+    opacity: 0.7;
   }
 }
 

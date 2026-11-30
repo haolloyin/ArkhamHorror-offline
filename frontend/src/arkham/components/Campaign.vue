@@ -257,6 +257,7 @@ const homebrewPanel = computed(() => {
       v-else-if="continueScenario"
       :game="game"
       :scenario="game.scenario ?? undefined"
+      :playerId="playerId"
       :canUpgradeDecks="continueScenario.canUpgradeDecks"
       :step="continueScenario.nextStep"
       :chooseSideStory="continueScenario.chooseSideStory"
