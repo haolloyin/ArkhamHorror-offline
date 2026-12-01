@@ -1705,6 +1705,8 @@ dispatch msg = case msg of
     payRerollCost ts.investigator cost
     investigatorL ts.investigator . #usedAssets %= (<> [cid])
     raiseDie idx
+    -- nothing queued this one a way back to the prompt, so it owes its own
+    push ContinueTest
   ToggleTestAsset cid -> toggleTestAsset cid
   SetTestSkill skill -> do
     #test . _Just . #skill .= skill

@@ -432,10 +432,14 @@ setDieValue idx n = do
   changeDie "Changed" idx (const n)
   testPrompt
 
+{- | A die nudged up by one. The test is not asked again here: whoever offered the
+raise owes the way back to the prompt, which the engine appends to a card's option.
+Asking from inside the handler jumps the queue instead -- the reaction window a
+reroll leaves behind it is stranded past the prompt (Ace of Rods behind Chef's
+Knife), and a card raising several dice stops after the first.
+-}
 raiseDie :: Int -> GameM ()
-raiseDie idx = do
-  changeDie "Raised" idx (+ 1)
-  testPrompt
+raiseDie idx = changeDie "Raised" idx (+ 1)
 
 markUsedInTest :: CardId -> GameM ()
 markUsedInTest cid = #test . _Just . #usedInTest %= (<> [cid])
