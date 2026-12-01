@@ -1,7 +1,6 @@
 module Arkham.Treachery.Cards.TheForgottenAge.TheCityOfArchives.OutOfBodyExperience (outOfBodyExperience) where
 
 import Arkham.Capability
-import Arkham.Card
 import Arkham.Investigator.Types (Field (..))
 import Arkham.Projection
 import Arkham.Treachery.CardDefs.TheForgottenAge.TheCityOfArchives qualified as Cards
@@ -21,7 +20,11 @@ instance RunMessage OutOfBodyExperience where
         cards <- field InvestigatorHand iid
         shuffleCardsIntoDeck iid cards
         drawCards iid attrs (length cards)
-        removeTreachery attrs
-        shuffleCardsIntoDeck iid [toCard attrs]
+        doStep 1 msg
+      pure t
+    -- FAQ (1.13): refused into an empty deck, so the revelation just ends and the
+    -- card discards.
+    DoStep 1 (Revelation iid (isSource attrs -> True)) -> do
+      shuffleIntoDeck iid attrs
       pure t
     _ -> OutOfBodyExperience <$> liftRunMessage msg attrs
