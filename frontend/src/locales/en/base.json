@@ -2412,6 +2412,7 @@
       "gone": "Game",
       "goneBody": "This game no longer exists.",
       "open": "Open the game",
+      "openTable": "Open the table",
       "export": "Download the export"
     },
     "log": {

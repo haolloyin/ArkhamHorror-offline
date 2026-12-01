@@ -16,6 +16,7 @@ import { useI18n } from 'vue-i18n'
 import * as Api from '@/arkham/api'
 import { useUserStore } from '@/stores/user'
 import { useReportsStore } from '@/stores/reports'
+import { useSiteSettingsStore } from '@/stores/site_settings'
 import ReportComposer from '@/components/ReportComposer.vue'
 import ReportStatusTag from '@/components/ReportStatusTag.vue'
 import ReportText from '@/components/ReportText.vue'
@@ -25,6 +26,7 @@ const router = useRouter()
 const { t } = useI18n()
 const user = useUserStore()
 const reports = useReportsStore()
+const siteSettings = useSiteSettingsStore()
 
 /* Back to where the report was opened from. The board says so in the link it
  * writes, because there is no telling a report opened from the board from one
@@ -217,6 +219,28 @@ const stepsSince = computed(() => {
   if (!game || game.step === null || game.currentStep === null) return null
   return Math.max(0, game.currentStep - game.step)
 })
+
+/* "Gone" means it pointed at something and that something is not there any
+ * more, which only a card-game report can say: `id` is the `arkham_games` row,
+ * and a third-edition report never had one -- it points at a table. Read off
+ * `product` rather than off `tableId`, because `tableId` is admin-only, and a
+ * signed-in player would otherwise be told every 3e report's game was deleted.
+ */
+const gameGone = computed(() => {
+  const report = detail.value?.report
+  return !!report?.game && !report.game.id && report.product === 'lcg'
+})
+
+/* The table this report came from, on third edition's own site. Which site that
+ * is belongs to the deployment -- unset in development and in the offline
+ * package, where there is no 3ed to link to and so no link is drawn, the same
+ * rule the home page's panel follows. */
+const tableUrl = computed(() => {
+  const tableId = detail.value?.report.game?.tableId
+  const base = siteSettings.thirdEditionUrl
+  if (!tableId || !base) return null
+  return `${base.replace(/\/$/, '')}/#/tables/${tableId}`
+})
 </script>
 
 <template>
@@ -337,14 +361,21 @@ const stepsSince = computed(() => {
               <span v-if="stepsSince !== null && stepsSince > 0" class="since">
                 {{ $t('reports.game.playedOn', { steps: stepsSince }) }}
               </span>
-              <span v-if="!detail.report.game.id" class="gone">{{ $t('reports.game.goneBody') }}</span>
+              <span v-if="gameGone" class="gone">{{ $t('reports.game.goneBody') }}</span>
             </p>
-            <div v-if="detail.report.game.id || detail.report.game.exportUrl" class="links">
+            <div v-if="detail.report.game.id || tableUrl || detail.report.game.exportUrl" class="links">
               <a
                 v-if="detail.report.game.id"
                 class="chip"
                 :href="`#/games/${detail.report.game.id}`"
               >{{ $t('reports.game.open') }}</a>
+              <a
+                v-else-if="tableUrl"
+                class="chip"
+                :href="tableUrl"
+                rel="noreferrer"
+                target="_blank"
+              >{{ $t('reports.game.openTable') }}</a>
               <a
                 v-if="detail.report.game.exportUrl"
                 class="chip"

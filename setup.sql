@@ -795,6 +795,7 @@ CREATE TABLE public.reports (
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     awaiting_response_at timestamp with time zone,
     product text DEFAULT 'lcg'::text NOT NULL,
+    game_table_id uuid,
     CONSTRAINT valid_report_kind CHECK ((kind = ANY (ARRAY['bug'::text, 'feature'::text])))
 );
 
@@ -1935,3 +1936,4 @@ INSERT INTO public.arkham_schema_migrations (name) VALUES ('add_subscriptions_to
 INSERT INTO public.arkham_schema_migrations (name) VALUES ('add_awaiting_response_to_reports') ON CONFLICT DO NOTHING;
 INSERT INTO public.arkham_schema_migrations (name) VALUES ('add_product_to_reports') ON CONFLICT DO NOTHING;
 INSERT INTO public.arkham_schema_migrations (name) VALUES ('arkham_game_redos') ON CONFLICT DO NOTHING;
+INSERT INTO public.arkham_schema_migrations (name) VALUES ('add_table_to_reports') ON CONFLICT DO NOTHING;

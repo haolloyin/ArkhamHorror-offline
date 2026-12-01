@@ -26,6 +26,16 @@ const sending = ref(false)
 const CLOSED = ['done', 'declined', 'duplicate']
 const closed = computed(() => !!detail.value && CLOSED.includes(detail.value.report.status))
 
+/* How much was played after the report went in. The export is a snapshot, so a
+ * table that has moved on is a fix aimed at a state nobody is in any more --
+ * worth saying rather than leaving to be discovered. */
+const playedOn = computed(() => {
+  const game = detail.value?.report.game
+  if (!game || game.step === null || game.currentStep === null) return null
+  const since = game.currentStep - game.step
+  return since > 0 ? since : null
+})
+
 const STATUS_WORDS: Record<string, string> = {
   new: 'New',
   todo: 'To do',
@@ -103,6 +113,23 @@ watch(number, load)
 
       <article class="rep-body">{{ detail.body }}</article>
 
+      <!-- The table it was filed from. `tableId` and `exportUrl` only arrive
+           for an admin -- an export is the whole game state -- so for everyone
+           else this is the table's name and how far it had got. -->
+      <section v-if="detail.report.game" class="rep-game">
+        <span v-if="detail.report.game.name" class="rep-game-name">{{ detail.report.game.name }}</span>
+        <span v-if="detail.report.game.step !== null" class="waiting">
+          filed at version {{ detail.report.game.step }}
+          <template v-if="playedOn"> · {{ playedOn }} more since</template>
+        </span>
+        <RouterLink v-if="detail.report.game.tableId" :to="`/tables/${detail.report.game.tableId}`" class="tag">
+          Open the table
+        </RouterLink>
+        <a v-if="detail.report.game.exportUrl" :href="detail.report.game.exportUrl" rel="noreferrer" target="_blank" class="tag">
+          Download the export
+        </a>
+      </section>
+
       <section class="rep-log">
         <p v-if="!detail.log.length" class="waiting">No replies yet.</p>
         <div v-for="entry in detail.log" :key="entry.id" class="rep-entry" :class="{ move: entry.kind === 'status' }">
@@ -156,6 +183,26 @@ watch(number, load)
   border-radius: 8px;
   margin-bottom: 16px;
   padding: 12px 14px;
+}
+
+/* The table it came from. A line rather than a panel: it is a fact about the
+   report, not another thing to read. */
+.rep-game {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 13px;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.rep-game-name {
+  font-weight: 600;
+}
+
+.rep-game a.tag,
+.rep-game .tag {
+  text-decoration: none;
 }
 
 .rep-log {

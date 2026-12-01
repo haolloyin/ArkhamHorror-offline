@@ -73,6 +73,17 @@ Report sql=reports
   -- ^ Taken off the public list without being deleted, for whatever a public
   -- tracker turns out to attract. Still reachable by its author and by admins.
   gameId ArkhamGameId Maybe OnDeleteSetNull
+  gameTableId UUID Maybe
+  -- ^ The third-edition table it was filed from. A report carries this or
+  -- 'reportGameId', never both.
+  --
+  -- A bare 'UUID' rather than a @ThirdEditionTableId@, so the shared tracker
+  -- holds no foreign key into third edition's tables and this module does not
+  -- import them: third edition is kept removable, and a shared table carrying
+  -- a constraint on one of its own is how that stops being true. It also
+  -- survives the thirty-day table sweep, which an @OnDeleteSetNull@ would not
+  -- -- forgetting which table a report was about is what 'reportGameName' and
+  -- 'reportGameStep' exist to prevent.
   gameName Text Maybe
   -- ^ What the game was called when the report was filed, kept so the report
   -- still says what it was about once the game itself is gone.

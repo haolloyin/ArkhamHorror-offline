@@ -45,6 +45,13 @@ module Base.Api.Handler.Reports (
   putApiV1AdminReportsOrderR,
   postApiV1AdminReportsImportR,
   deleteApiV1AdminReportEventR,
+
+  -- * Filing from another game's handler
+  ReportPost (..),
+  ReportAttachment (..),
+  noAttachment,
+  fileReport,
+  tryUploadExport,
 ) where
 
 import Api.Arkham.Export (generateScenarioExport)
@@ -57,6 +64,7 @@ import Data.Char (isAlphaNum)
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 import Data.Time.Clock
+import Data.UUID (UUID)
 import Data.UUID qualified as UUID
 import Database.Esqueleto.Experimental hiding (isNothing)
 import Database.Persist qualified as P
@@ -312,12 +320,19 @@ since: a reporter who played on for forty steps has given the fix a moving
 target. @id@ and @currentStep@ go empty when the game itself is gone; @name@ and
 @step@ were copied onto the report at filing and stay.
 
-@exportUrl@ is admin-only. Every signed-in player can read the tracker, and an
-export is the whole game state, including hands nobody at that table chose to
-show the rest of the site.
+A third-edition report fills the same fields from its table -- @name@ is the
+table's, @step@ its version at filing, @currentStep@ its version now -- and
+carries @tableId@ where the card game carries @id@. So a reader that knows
+nothing about either game still gets the same five answers, and @id@ being empty
+is not on its own a game that has been deleted.
+
+@exportUrl@ and @tableId@ are admin-only. Every signed-in player can read the
+tracker; an export is the whole game state, including hands nobody at that table
+chose to show the rest of the site, and a table id is the address of one.
 -}
 data GameRef = GameRef
   { gameRefId :: Maybe ArkhamGameId
+  , gameRefTableId :: Maybe UUID
   , gameRefName :: Maybe Text
   , gameRefStep :: Maybe Int
   , gameRefCurrentStep :: Maybe Int
@@ -678,6 +693,37 @@ instance FromJSON ReportPost where
       <*> o
       .:? "gameId"
 
+{- | What a report says about the game it came from, once that has been resolved
+and the export is up.
+
+Plain scalars on purpose. Another game's handler fills this in and hands it to
+'fileReport' -- see "Api.Handler.ThirdEdition" -- so the dependency runs that
+way round and nothing here has to know what a third-edition table is.
+
+@attachmentGameId@ and @attachmentTableId@ are the two kinds of game a report
+can be about, and exactly one of them is ever set. Only the handler that owns
+the thing can set it: 'ReportPost' carries no table id, so a client posting to
+@\/reports@ cannot claim a table it is not sitting at.
+-}
+data ReportAttachment = ReportAttachment
+  { attachmentGameId :: Maybe ArkhamGameId
+  , attachmentTableId :: Maybe UUID
+  , attachmentName :: Maybe Text
+  , attachmentStep :: Maybe Int
+  , attachmentExportUrl :: Maybe Text
+  }
+
+-- | A report about no game at all, and the base of every record update above.
+noAttachment :: ReportAttachment
+noAttachment =
+  ReportAttachment
+    { attachmentGameId = Nothing
+    , attachmentTableId = Nothing
+    , attachmentName = Nothing
+    , attachmentStep = Nothing
+    , attachmentExportUrl = Nothing
+    }
+
 {- | File a report.
 
 The export is taken here rather than by the client: it is the one part of a
@@ -694,6 +740,30 @@ postApiV1ReportsR :: Handler ReportDetail
 postApiV1ReportsR = do
   userId <- getRequestUserId
   post <- requireCheckJsonBody
+  fileReport userId post do
+    game <- traverse (attachedGame userId) (reportPostGameId post)
+    export <- join <$> traverse (uploadExport . fst) game
+    pure
+      noAttachment
+        { attachmentGameId = fst <$> game
+        , attachmentName = snd . snd <$> game
+        , attachmentStep = fst . snd <$> game
+        , attachmentExportUrl = export
+        }
+
+{- | Write the report, whichever game it is about.
+
+The half of filing that is the tracker's rather than any one game's: what a
+report may say, how many of them an account may file, the number it gets, and
+the row. Third edition's own handler calls this too, with its table's export
+already up -- that way the shared tracker never has to know what a table is.
+
+The attachment is an action rather than a value so that it is resolved /after/
+the report has been checked and the rate limit has passed: taking a multi-megabyte
+export off a game to answer a filing with a 429 is work nobody asked for.
+-}
+fileReport :: UserId -> ReportPost -> Handler ReportAttachment -> Handler ReportDetail
+fileReport userId post resolveAttachment = do
   kind <- checkedKind (reportPostKind post)
   product' <- checkedProduct (reportPostProduct post)
   title <- checkedText "A report needs a title" maxTitleLength (reportPostTitle post)
@@ -707,8 +777,7 @@ postApiV1ReportsR = do
         ]
   when (recent >= dailyReportLimit)
     $ sendResponseStatus status429 ("That is a lot of reports for one day. Try again tomorrow." :: Text)
-  game <- traverse (attachedGame userId) (reportPostGameId post)
-  export <- join <$> traverse (uploadExport . fst) game
+  attachment <- resolveAttachment
   (reportId, report) <- runDB do
     {- The number and the insert have to be one transaction, and the lock is
     what stops two reports filed at once from reading the same maximum and
@@ -733,10 +802,11 @@ postApiV1ReportsR = do
           , reportBlocking = reportPostBlocking post
           , reportDuplicateOfId = Nothing
           , reportHidden = False
-          , reportGameId = fst <$> game
-          , reportGameName = snd . snd <$> game
-          , reportGameStep = fst . snd <$> game
-          , reportExportUrl = export
+          , reportGameId = attachmentGameId attachment
+          , reportGameTableId = attachmentTableId attachment
+          , reportGameName = attachmentName attachment
+          , reportGameStep = attachmentStep attachment
+          , reportExportUrl = attachmentExportUrl attachment
           , -- Nobody is waiting on a reply to a report nobody has read yet.
             reportAwaitingResponseAt = Nothing
           , reportPosition = 0
@@ -1372,6 +1442,9 @@ postApiV1AdminReportsImportR = do
           , reportDuplicateOfId = Nothing
           , reportHidden = False
           , reportGameId = gameId
+          , -- Every imported issue is the card game's: third edition had no
+            -- tables while the tracker was still on GitHub.
+            reportGameTableId = Nothing
           , reportGameName = Nothing
           , reportGameStep = Nothing
           , reportExportUrl = lineValue "file:" (issueImportBody issue)
@@ -1553,15 +1626,22 @@ best evidence a report can carry and still not worth the report itself.
 uploadExport :: ArkhamGameId -> Handler (Maybe Text)
 uploadExport gameId = do
   export <- generateScenarioExport gameId
-  result <- UnliftIO.tryAny $ uploadBugExport "" (encode export)
+  tryUploadExport "" (tshow gameId) (encode export)
+
+{- | Put an export in the bug bucket, or give back nothing and say so in the log.
+
+The swallowed failure is the point, and the reason this is shared rather than
+written once per game: whichever handler is filing, a bucket that cannot be
+reached must cost the report its attachment and not the report. @what@ only
+names the thing in that log line.
+-}
+tryUploadExport :: Text -> Text -> LByteString -> Handler (Maybe Text)
+tryUploadExport prefix what body = do
+  result <- UnliftIO.tryAny $ uploadBugExport prefix body
   case result of
     Right url -> pure (Just url)
     Left err -> do
-      putStrLn
-        $ "could not upload a bug export for "
-        <> show gameId
-        <> ": "
-        <> show err
+      putStrLn $ "could not upload a bug export for " <> toString what <> ": " <> show err
       pure Nothing
 
 -- | A report with everything its page shows.
@@ -1621,8 +1701,9 @@ decorate viewer entities = do
     ids = map entityKey entities
     authorIds = ordNub $ mapMaybe reportAuthorId reports
     gameIds = ordNub $ mapMaybe reportGameId reports
+    tableIds = map ThirdEditionTableKey . ordNub $ mapMaybe reportGameTableId reports
     duplicateIds = ordNub $ mapMaybe reportDuplicateOfId reports
-  (authors, counts, views, steps, duplicates, followed) <- runDB do
+  (authors, counts, views, steps, versions, duplicates, followed) <- runDB do
     authors <-
       Map.fromList
         . map (\(Entity k u) -> (k, userUsername u))
@@ -1656,6 +1737,16 @@ decorate viewer entities = do
           g <- from $ table @ArkhamGame
           where_ $ g.id `in_` valList gameIds
           pure (g.id, g.step)
+    {- And the version each linked third-edition table is on now, which is the
+    same question as the step above. The payload is left where it is: the lobby
+    lifts `version` out beside it for exactly this kind of read. -}
+    versions <-
+      Map.fromList
+        . map (\(Value k, Value v) -> (k, v))
+        <$> select do
+          t <- from $ table @ThirdEditionTable
+          where_ $ t.id `in_` valList tableIds
+          pure (t.id, t.version)
     duplicates <-
       Map.fromList
         . map (\(Entity k r) -> (k, reportNumber r))
@@ -1668,7 +1759,7 @@ decorate viewer entities = do
         where_ $ e.reportId `in_` valList ids &&. e.userId ==. val (Just viewer.userId)
         groupBy e.reportId
         pure e.reportId
-    pure (authors, counts, views, steps, duplicates, followed)
+    pure (authors, counts, views, steps, versions, duplicates, followed)
   pure
     [ let report = entityVal entity
           reportId = entityKey entity
@@ -1698,7 +1789,7 @@ decorate viewer entities = do
                   && maybe True ((< reportUpdatedAt report) . reportViewViewedAt) mine
             , reportRowFollowing = following
             , reportRowSubscribed = maybe False reportViewSubscribed mine
-            , reportRowGame = gameOf viewer steps report
+            , reportRowGame = gameOf viewer steps versions report
             , reportRowCreatedAt = reportCreatedAt report
             , reportRowUpdatedAt = reportUpdatedAt report
             }
@@ -1709,10 +1800,15 @@ decorate viewer entities = do
 
 Nothing at all when it was filed without one. The step it was filed at survives
 the game, so a report whose game has been deleted still says where it happened.
+
+The card game's current step and third edition's current table version are the
+same answer read from two tables, so whichever of the two the report points at
+is the one asked.
 -}
-gameOf :: Viewer -> Map ArkhamGameId Int -> Report -> Maybe GameRef
-gameOf viewer steps report
+gameOf :: Viewer -> Map ArkhamGameId Int -> Map ThirdEditionTableId Int -> Report -> Maybe GameRef
+gameOf viewer steps versions report
   | isNothing (reportGameId report)
+  , isNothing (reportGameTableId report)
   , isNothing (reportGameName report)
   , isNothing (reportGameStep report)
   , isNothing (reportExportUrl report) =
@@ -1721,9 +1817,12 @@ gameOf viewer steps report
       Just
         GameRef
           { gameRefId = reportGameId report
+          , gameRefTableId = if viewer.admin then reportGameTableId report else Nothing
           , gameRefName = reportGameName report
           , gameRefStep = reportGameStep report
-          , gameRefCurrentStep = (`Map.lookup` steps) =<< reportGameId report
+          , gameRefCurrentStep =
+              ((`Map.lookup` steps) =<< reportGameId report)
+                <|> ((`Map.lookup` versions) . ThirdEditionTableKey =<< reportGameTableId report)
           , gameRefExportUrl = if viewer.admin then reportExportUrl report else Nothing
           }
 

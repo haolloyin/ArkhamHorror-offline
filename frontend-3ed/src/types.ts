@@ -274,6 +274,20 @@ export type ReportStatus =
   | 'declined'
   | 'duplicate'
 
+/* The game a report was filed from. A third-edition report fills the same
+   fields from its table: `name` is the table's, `step` its version at filing,
+   `currentStep` its version now, and `tableId` stands where the card game's
+   `id` would. `tableId` and `exportUrl` are only sent to an admin -- an export
+   is the whole game state. */
+export interface ReportGame {
+  id: string | null
+  tableId: string | null
+  name: string | null
+  step: number | null
+  currentStep: number | null
+  exportUrl: string | null
+}
+
 export interface Report {
   id: string
   number: number
@@ -292,6 +306,8 @@ export interface Report {
   unread: boolean
   following: boolean
   subscribed: boolean
+  // the table it was filed from, where it was filed from one
+  game: ReportGame | null
   createdAt: string
   updatedAt: string
 }

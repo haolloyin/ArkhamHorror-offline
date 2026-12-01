@@ -65,7 +65,13 @@ function spawning(q: Question) {
         <QuestionBlock v-else :pid="pid" :question="q" :test="test" :loose="loose" />
       </template>
       <em v-if="!qs.length">No open questions.</em>
-      <div id="error" class="err">{{ ctx.error.value }}</div>
+      <!-- The engine's own words are the best description a bug report can
+           have, so the button hands them to the form rather than leaving them
+           to be retyped off the screen. -->
+      <div v-if="ctx.error.value" id="error" class="err">
+        {{ ctx.error.value }}
+        <button type="button" class="report-error" @click="ctx.reportError()">Report this</button>
+      </div>
     </div>
   </section>
 </template>

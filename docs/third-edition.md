@@ -49,14 +49,35 @@ and `3ed` here. The split is only what the two **boards** are drawn from:
 `/admin/board` and `/admin/board-3ed` are the same `AdminBoard.vue` under two
 routes, each reading `GET /api/v1/admin/reports?product=...`.
 
-Nothing about the tracker is 3ed-specific on the server. This app files with
-`product: '3ed'` (`createReport` in `frontend-3ed/src/api.ts` adds it) and
-reads `GET /api/v1/reports?product=3ed`; everything else -- the report page,
-replies, reopening, the unread mark -- is the ordinary endpoint.
+Nothing about the tracker is 3ed-specific on the server. This app reads
+`GET /api/v1/reports?product=3ed`, and a report about nothing in particular is
+filed with `product: '3ed'` (`createReport` in `frontend-3ed/src/api.ts` adds
+it); everything else -- the report page, replies, reopening, the unread mark --
+is the ordinary endpoint.
 
-A 3ed report carries its table and export **in its body text**, not as a
-reference: `reports.game_id` is an `arkham_games` row and a 3e table is not
-one.
+A report **about a table** is filed through third edition's own endpoint,
+`POST /api/v1/3ed/tables/<id>/file-bug`, which is the 3e counterpart of
+`POST /api/v1/reports` with a `gameId`. It takes `{kind, title, body,
+blocking}`, refuses anyone not seated at the table, takes the export itself,
+and then calls `fileReport` -- exported from `Base/Api/Handler/Reports.hs` --
+to write the row. So the dependency runs 3ed -> tracker and the shared tracker
+never has to know what a table is; deleting 3ed leaves `fileReport` working.
+
+What lands is shaped exactly like a card-game report. `reports.game_table_id`
+holds the table (a plain `uuid`, deliberately no foreign key -- see the
+migration), `game_name` the table's name, `game_step` its version at filing and
+`export_url` the export; `decorate` reads the table's `version` for
+`currentStep` the same way it reads a game's `step`. `report.game` is therefore
+a real reference on a 3e report, which is what lets every downstream consumer
+-- `.claude/scripts/arkham-reports.sh export`, `/investigate-report`, the
+board's attachment marker -- work on both games with no special case. It also
+keeps the export admin-only, which it was not while its URL sat in a body that
+every signed-in player can read.
+
+One consequence for the main site: a 3e report's `game.id` is always null, so
+"this game no longer exists" is gated on `tableId` being empty too
+(`frontend/src/views/Report.vue`), and the open-the-game chip becomes an
+open-the-table link built from `thirdEditionUrl`.
 
 Players read and answer their reports inside this app (`/#/reports` and
 `/#/reports/:number`, `views/ReportsScreen.vue` and `views/ReportScreen.vue`),
@@ -137,6 +158,18 @@ file, drop the two `arkham_third_edition_*` tables, then undo the small hooks:
   `reports.board.products.*` in the locale, and this app's `/reports` routes,
   views and api calls. Left in place, every report simply reads as the card
   game's again.
+- the tracker's table reference: `reports.game_table_id` (migration
+  `add_table_to_reports`) and, in `Base/Api/Handler/Reports.hs`, the
+  `ThirdEditionTable` version lookup in `decorate` plus `gameRefTableId` and
+  the `versions` half of `gameOf`. `fileReport`, `ReportAttachment` and
+  `tryUploadExport` stay -- they are the card game's filing path too, and only
+  the 3ed caller goes. On the main site, `tableId` in `ReportGame`
+  (`frontend/src/arkham/api.ts`) and the `gameGone`/`tableUrl` computeds and
+  the open-the-table chip in `frontend/src/views/Report.vue`, plus
+  `reports.game.openTable` in the locale.
+- the agent tooling: `$ARKHAM_PRODUCT` / `list -p` in
+  `.claude/scripts/arkham-reports.sh` and the third-edition branch in
+  `.claude/commands/investigate-report.md`.
 - the link out: `frontend/src/components/ThirdEditionPanel.vue`, its line and
   `hasFeed` clause in `frontend/src/views/Home.vue`, `thirdEditionUrl` in
   `frontend/src/stores/site_settings.ts` and in

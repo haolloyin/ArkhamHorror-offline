@@ -200,9 +200,16 @@ export const OPEN_REPORT_STATUSES: ReportStatus[] = [
 /* The game a report was filed from, as far as it can still be told. `step` is
  * where the game was at filing and `currentStep` where it is now -- a reporter
  * who played on has given the fix a moving target. `id` and `currentStep` are
- * null once the game is gone; `exportUrl` is only sent to an admin. */
+ * null once the game is gone; `exportUrl` and `tableId` are only sent to an
+ * admin.
+ *
+ * A third-edition report fills the same fields from its table -- `name` is the
+ * table's, `step` its version at filing -- and carries `tableId` where this
+ * carries `id`. So `id` being empty is not on its own a game that was deleted:
+ * a report with a `tableId` never had one. */
 export interface ReportGame {
   id: string | null
+  tableId: string | null
   name: string | null
   step: number | null
   currentStep: number | null

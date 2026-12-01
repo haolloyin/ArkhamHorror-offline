@@ -34,8 +34,14 @@ import AH3e.Types.Ids (PlayerId (..), ScenarioCode)
 import AH3e.Types.State (DebugAction, GameMode)
 import AH3e.View (catalogView, gameView)
 import Api.Arkham.Helpers (joinRoomIn, releaseRoomIfEmpty)
-import Api.BugUpload (uploadBugExport)
 import Api.Handler.Arkham.Games.Shared (publishOrWarn, streamRoom, websocketConnectionOptions)
+import Base.Api.Handler.Reports (
+  ReportAttachment (..),
+  ReportPost (..),
+  fileReport,
+  noAttachment,
+  tryUploadExport,
+ )
 import Control.Monad.Random (getRandomR)
 import Data.Aeson qualified as Aeson
 import Data.Map.Strict qualified as Map
@@ -222,22 +228,70 @@ a player may see rather than what the engine is holding.
 getApiV1ThirdEditionExportR :: UUID -> Handler Value
 getApiV1ThirdEditionExportR tid = Aeson.toJSON <$> exportTable tid
 
--- | File a bug: the export goes to the bug bucket and its URL into the issue.
+{- | File a bug about this table, on the shared tracker.
+
+The whole report is written here rather than uploaded here and filed by a second
+call, which is what the card game does and for the reason it does it: the export
+is the one part of a report nobody can retype, and a second call is a call that
+can fail on its own and leave a report filed without it.
+
+What the tracker then holds is shaped exactly like a card-game report -- the
+table's name, its version at filing, and the export's URL, in the row's own
+columns rather than pasted into the body. So the export stays admin-only, which
+a URL in a body that every signed-in player can read did not.
+
+'fileReport' owns everything from here that is the tracker's: what a report may
+say, the daily limit, the number, the row. This hands it the table's half and
+nothing else, so the dependency runs this way and the tracker needs to know
+nothing about third edition.
+-}
 postApiV1ThirdEditionBugR :: UUID -> Handler Value
 postApiV1ThirdEditionBugR tid = do
-  table <- exportTable tid
-  url <- uploadBugExport "ah3e-" (Aeson.encode table)
-  pure (object ["url" .= url])
+  post <- (requireCheckJsonBody :: Handler ReportPost)
+  store <- getStore
+  (userId, t) <- seatedTable tid "Only players at this table can file a bug about it"
+  Aeson.toJSON
+    <$> fileReport
+      userId
+      -- Not the client's to decide: this endpoint is third edition's board, and
+      -- a report about a table is never about an Arkham game as well.
+      post {reportPostProduct = "3ed", reportPostGameId = Nothing}
+      do
+        export <- TableExport t <$> liftIO (store.getHistory tid)
+        url <- tryUploadExport "ah3e-" (UUID.toText tid) (Aeson.encode export)
+        pure
+          noAttachment
+            { attachmentTableId = Just tid
+            , attachmentName = Just t.name
+            , attachmentStep = Just t.version
+            , attachmentExportUrl = url
+            }
 
 exportTable :: UUID -> Handler TableExport
 exportTable tid = do
-  _ <- getRequestUserId
+  store <- getStore
+  (_, t) <- seatedTable tid "Only players at this table can export it"
+  -- the earlier states ride along, so a filed bug can be rewound rather than
+  -- only looked at: third edition has no replay runner
+  TableExport t <$> liftIO (store.getHistory tid)
+
+{- | The table, and who is asking, once they are entitled to its whole state.
+
+An export is everything the engine is holding rather than the view a player is
+served, so it is for the people at the table -- the card game asks the same of a
+game before it will attach one to a report -- and for an admin, who reads it to
+fix what was filed about it. Anyone else signed in gets a 403 where they used to
+get the game.
+-}
+seatedTable :: UUID -> Text -> Handler (UserId, Table)
+seatedTable tid refusal = do
+  Entity userId user <- getRequestUser
   store <- getStore
   liftIO (store.getTable tid) >>= \case
     Nothing -> failWith status404 "No such table"
-    -- the earlier states ride along, so a filed bug can be rewound rather than
-    -- only looked at: third edition has no replay runner
-    Just (t, _) -> TableExport t <$> liftIO (store.getHistory tid)
+    Just (t, _)
+      | isSeated userId t || userAdmin user -> pure (userId, t)
+      | otherwise -> failWith status403 refusal
 
 {- | Load an exported table as a new one. The importer hosts it and holds every
 seat, so they can answer for each player on their own, as an imported Arkham

@@ -78,7 +78,16 @@ export const debug = (id: string, action: { tag: string; contents?: unknown }) =
 export const undo = (id: string) => request<TableView>('POST', `/3ed/tables/${id}/undo`, {})
 // the whole table, engine state included: what a debug file holds and a filed bug uploads
 export const exportTable = (id: string) => request<unknown>('GET', `/3ed/tables/${id}/export`)
-export const fileBug = (id: string) => request<{ url: string }>('POST', `/3ed/tables/${id}/file-bug`, {})
+
+/* File a report with this table attached, in one call. The server takes the
+   export itself and puts the table's name, its version and the export's URL on
+   the report's own columns -- so the report is shaped like a card-game one, and
+   the export stays admin-only rather than sitting as a link in the body. Only
+   a player at the table may; `product: '3ed'` is the server's to decide here. */
+export const fileBug = (
+  id: string,
+  report: { kind: ReportKind; title: string; body: string; blocking?: boolean },
+) => request<ReportDetail>('POST', `/3ed/tables/${id}/file-bug`, report)
 
 /* ---------------------------------------------------------- the tracker ---
 
@@ -86,9 +95,8 @@ export const fileBug = (id: string) => request<{ url: string }>('POST', `/3ed/ta
    and the same endpoints. `product: '3ed'` is what puts a report on third
    edition's board instead of the card game's, and what these reads ask for.
 
-   A report filed here carries the table and its export in its text rather than
-   as a game reference: `gameId` on a report is an Arkham game, and a 3e table
-   is not one. */
+   A report about a table is filed through `fileBug` instead, which attaches it.
+   This one is for a report about nothing in particular. */
 
 const PRODUCT = '3ed'
 
@@ -116,6 +124,13 @@ export const myReports = async (): Promise<Report[]> => {
   const all = await request<Report[]>('GET', '/reports/mine')
   return all.filter((r) => r.product === PRODUCT)
 }
+
+/* Third edition's reports that look like what is being typed, for the
+   "already reported?" panel on the filing form. Ranked on the server by how
+   many of the typed words each report uses; closed ones are included, because
+   "fixed already" is an answer and it is not on the open list. */
+export const similarReports = (q: string) =>
+  request<Report[]>('GET', `/reports/similar?${new URLSearchParams({ q, product: PRODUCT })}`)
 
 export const getReport = (number: number) => request<ReportDetail>('GET', `/reports/${number}`)
 

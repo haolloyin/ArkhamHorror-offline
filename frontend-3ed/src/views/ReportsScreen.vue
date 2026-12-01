@@ -10,10 +10,10 @@
  * Two lists, because they answer different questions: yours is "what happened
  * to the thing I said", and the rest is "has anyone else already said it".
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as api from '@/api'
 import { user } from '@/session'
-import type { Report } from '@/types'
+import type { Report, TableSummary } from '@/types'
 
 const mine = ref<Report[]>([])
 const others = ref<Report[]>([])
@@ -25,6 +25,9 @@ const filing = ref(false)
 const kind = ref<'bug' | 'feature'>('bug')
 const title = ref('')
 const body = ref('')
+const blocking = ref(false)
+const tableId = ref('')
+const myTables = ref<TableSummary[]>([])
 const busy = ref(false)
 const filed = ref<number | null>(null)
 
@@ -68,14 +71,72 @@ async function load() {
   }
 }
 
+/* "Has this been said already?" -- asked while it can still change what they
+ * do, rather than answered with a duplicate marker three days later. Fed by the
+ * title and the description together, and ranked by the server, which is the
+ * only side that can see the reports this account has never opened. Only ever a
+ * suggestion: nothing here disables the form. */
+const MIN_TYPED = 8
+const DEBOUNCE_MS = 400
+const similar = ref<Report[]>([])
+const dismissed = ref(false)
+const suggestions = computed(() => (dismissed.value ? [] : similar.value))
+
+/* Dropped responses rather than cancelled requests: a search that comes back
+ * after the one for what is now in the box would otherwise overwrite it. */
+let newest = 0
+let pending: ReturnType<typeof setTimeout> | null = null
+
+watch([title, body], () => {
+  const q = `${title.value} ${body.value}`.trim()
+  if (pending) clearTimeout(pending)
+  if (q.length < MIN_TYPED) {
+    similar.value = []
+    return
+  }
+  pending = setTimeout(async () => {
+    const mark = ++newest
+    try {
+      const found = await api.similarReports(q)
+      if (mark === newest) similar.value = found
+    } catch {
+      if (mark === newest) similar.value = []
+    }
+  }, DEBOUNCE_MS)
+})
+
+onBeforeUnmount(() => {
+  if (pending) clearTimeout(pending)
+})
+
+/* Filing with a table chosen goes through that table's own endpoint, which is
+ * what attaches the game: the server takes the export and writes the table's
+ * name, version and export URL onto the report. Without one it is an ordinary
+ * report about nothing in particular. */
 async function file() {
   busy.value = true
   try {
-    const { report } = await api.createReport({ kind: kind.value, title: title.value, body: body.value })
+    const report = tableId.value
+      ? await api.fileBug(tableId.value, {
+          kind: kind.value,
+          title: title.value,
+          body: body.value,
+          blocking: kind.value === 'bug' ? blocking.value : false,
+        })
+      : await api.createReport({
+          kind: kind.value,
+          title: title.value,
+          body: body.value,
+          blocking: kind.value === 'bug' ? blocking.value : false,
+        })
     title.value = ''
     body.value = ''
+    blocking.value = false
+    tableId.value = ''
+    similar.value = []
+    dismissed.value = false
     filing.value = false
-    filed.value = report.number
+    filed.value = report.report.number
     await load()
   } catch (e) {
     error.value = api.errorText(e)
@@ -86,7 +147,21 @@ async function file() {
 
 const when = (iso: string) => new Date(iso).toLocaleDateString()
 
-onMounted(load)
+/* The tables this account is at, so a report filed from here can still carry
+ * one. Quietly: a report with no game attached is worth much more than no
+ * report, so a table list that will not load must not stop the form. */
+async function loadTables() {
+  try {
+    myTables.value = (await api.listTables()).mine
+  } catch {
+    myTables.value = []
+  }
+}
+
+onMounted(() => {
+  void load()
+  void loadTables()
+})
 </script>
 
 <template>
@@ -121,11 +196,37 @@ onMounted(load)
       </div>
       <input v-model="title" required maxlength="200" placeholder="What happened, in a line" />
       <textarea v-model="body" required rows="6" placeholder="What you did, and what you expected"></textarea>
-      <!-- Filing from a table attaches the game; this form cannot, so say so
-           rather than let somebody wonder why their bug was unreproducible. -->
-      <p class="waiting">
-        To attach the game state, file from the table instead — the Bug button beside Export.
-      </p>
+
+      <section v-if="suggestions.length" class="rep-similar">
+        <div class="rep-similar-head">
+          <h3>Already reported?</h3>
+          <button type="button" class="log-close" aria-label="Dismiss" @click="dismissed = true">✕</button>
+        </div>
+        <p class="waiting">If one of these is your bug, add to it instead — it keeps the thread in one place.</p>
+        <ul>
+          <li v-for="r in suggestions" :key="r.id">
+            <RouterLink :to="`/reports/${r.number}`">#{{ r.number }} {{ r.title }}</RouterLink>
+            <span class="tag">{{ statusWord(r) }}</span>
+          </li>
+        </ul>
+      </section>
+
+      <!-- The game state is what makes a bug reproducible, so it is offered
+           here too rather than only from the table's own Bug button. -->
+      <label v-if="myTables.length" class="rep-field">
+        <span>The table it happened at</span>
+        <select v-model="tableId">
+          <option value="">Not about one game</option>
+          <option v-for="t in myTables" :key="t.id" :value="t.id">{{ t.name }}</option>
+        </select>
+        <em class="waiting">Choosing one uploads that table's state with the report, so it can be reproduced.</em>
+      </label>
+
+      <label v-if="kind === 'bug'" class="bug-check">
+        <input v-model="blocking" type="checkbox" :disabled="busy" />
+        This is stopping us playing
+      </label>
+
       <button class="primary" type="submit" :disabled="busy">{{ busy ? 'Filing…' : 'File it' }}</button>
     </form>
 
@@ -266,5 +367,56 @@ onMounted(load)
 .rep-dot {
   color: var(--accent);
   font-size: 12px;
+}
+
+/* Suggestions, not a warning: bordered rather than coloured, because plenty of
+   reports that look alike are not the same bug. */
+.rep-similar {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin-bottom: 8px;
+  padding: 10px 12px;
+}
+
+.rep-similar-head {
+  align-items: baseline;
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+}
+
+.rep-similar h3 {
+  font-size: 14px;
+  margin: 0 0 4px;
+}
+
+.rep-similar ul {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.rep-similar li {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rep-field {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.rep-field > span {
+  font-size: 13px;
+}
+
+.rep-field em {
+  font-size: 12px;
+  font-style: normal;
 }
 </style>

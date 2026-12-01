@@ -57,6 +57,10 @@ the top, which costs a line of height on every box */
 .label-zoom { position:absolute; right:4px; top:4px; width:26px; height:26px; border-radius:8px; display:grid; place-items:center; background:rgba(0,0,0,.55); color:#fff; cursor:zoom-in; backdrop-filter:blur(2px); box-shadow:0 1px 4px rgba(0,0,0,.5); transition:background .12s, transform .12s; }
 .label-zoom:hover { background:rgba(0,0,0,.85); transform:scale(1.08); }
 .examine-icon { width:15px; height:15px; display:block; }
+/* an advisory on a choice that is still being offered: the amber of .log-warn, and
+pointer events left on so the shared tooltip can pick it up over the button */
+.choice-warn { display:inline-grid; place-items:center; vertical-align:-2px; margin-left:6px; color:#e6a100; cursor:help; }
+.choice-warn .warn-icon { width:15px; height:15px; display:block; }
 .test-box { width:100%; margin:6px 0 10px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:color-mix(in srgb, var(--accent) 6%, transparent); display:grid; gap:10px; }
 .test-head { display:flex; align-items:center; gap:10px; }
 .test-head > div:nth-child(2) { flex:1; }
@@ -198,7 +202,9 @@ need goes to the map */
    rather than by margins that hang off the last one */
 #questions { display:flex; flex-direction:column; gap:10px; }
 #questions > .q, #questions .q-row > .q { margin-bottom:0; }
-#questions > #error:empty { display:none; }
+/* drawn only when there is something to say, so the old :empty rule is gone */
+#questions > #error { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+#questions > #error .report-error { font:inherit; font-size:12px; padding:2px 8px; border:1px solid currentColor; border-radius:6px; background:none; color:inherit; cursor:pointer; }
 .questions-panel > #questions { flex:1 1 auto; }
 /* the player panel is as tall as the player area in it, not as tall as the rail */
 .side-rail .rail-players { flex:0 0 auto; display:flex; flex-direction:column; }
@@ -984,6 +990,10 @@ details pre { max-height:400px; overflow:auto; font-size:11px; }
 .bug-dialog input, .bug-dialog textarea { font:inherit; width:100%; box-sizing:border-box; margin-bottom:8px; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--ink); }
 .bug-buttons { display:flex; justify-content:flex-end; }
 .bug-buttons button { margin:0 0 0 6px; }
+/* the rule above stretches every input in the dialog to the full width, which a
+   checkbox does not want */
+.bug-check { display:flex; align-items:center; gap:8px; margin-bottom:8px; color:var(--muted); font-size:13px; }
+.bug-check input { width:auto; margin:0; }
 
 /* a doom or clue landing on the map: it drops in and glows where it appeared, so
 the mythos phase does not place tokens somewhere nobody is looking */
