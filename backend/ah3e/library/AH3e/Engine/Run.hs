@@ -192,7 +192,10 @@ dispatch msg = case msg of
       i {performed = [], usedAssets = [], usedAbilities = [], spacesMovedThisRound = 0}
     r <- use #round
     logText ("Round " <> tshow r)
-    push BeginActionPhase
+    {- The marks cleared just above are what held the monsters off "until the end of
+    the round" (On the Lam), so the engagement they were holding off lands here,
+    before anyone takes a turn. -}
+    pushAll [CheckEngagements, BeginActionPhase]
   BeginActionPhase -> do
     enterPhase ActionPhase
     start <- startingSpaceOnBoard
@@ -412,25 +415,11 @@ dispatch msg = case msg of
     monsterL mid . #space .= sid
     push (MonsterEngagesIn mid sid)
   MonsterEngagesIn mid sid -> do
-    ready <- isMonsterReady mid
-    holds <- monsterHoldsItsQuarry mid
     codex <- codexMonsterArrived mid sid
     -- whether it walked in or spawned there, it has arrived (One Man Army)
     arrivedFor <- investigatorsAt sid
     pushAll (codex <> [CheckReactions (AfterMonsterArrives i.id mid) [] | i <- arrivedFor])
-    when (ready && not holds) do
-      here <- investigatorsAt sid
-      present <- filterM (fmap not . monsterIgnores mid . (.id)) here
-      prey <- activationPrey mid
-      engageTargets mid present prey >>= \case
-        Right is -> for_ is \i ->
-          engagementReplacement mid i.id >>= \case
-            Just instead -> pushAll instead
-            Nothing -> engage i.id mid
-        Left pool ->
-          chooseGroup
-            "Choose the investigator the monster engages"
-            [Choice (InvestigatorLabel i.id) [EngageMonster i.id mid] | i <- pool]
+    monsterEngagesHere mid sid
   MonsterAttackStep [] -> push MonsterReadyStep
   MonsterAttackStep (iid : rest) -> do
     ms <- map (.card) <$> engagedMonsters iid
@@ -469,15 +458,19 @@ dispatch msg = case msg of
     closing <- codexEndOfMonsterPhase
     pushAll
       $ [ReadyMonster m.card | m <- ms]
+      {- 202.4b asks every ready monster standing with an investigator, not only the
+      ones that just readied: one disengaged without being exhausted (On the Lam,
+      Capricious Stalker) was already ready and has nowhere to move to. -}
+      <> [CheckEngagements]
       <> closing
       <> [CheckReactions (AtEndOfMonsterPhase i.id) [] | i <- everyone]
       <> [BeginEncounterPhase]
   ReadyMonster mid -> do
-    m <- getMonster mid
     may <- monsterCanReady mid
     when may do
       setMonsterState mid Ready
-      push (MonsterEngagesIn mid m.space)
+      -- it readied where it already stood, so nothing has arrived anywhere
+      push (CheckEngagement mid)
   ExhaustMonster mid -> do
     ok <- canBeExhausted mid
     when ok do
@@ -519,7 +512,13 @@ dispatch msg = case msg of
     pushAll (own <> [CheckReactions (AfterDisengage iid mid) []])
   CheckEngagement mid -> do
     m <- getMonster mid
-    push (MonsterEngagesIn mid m.space)
+    monsterEngagesHere mid m.space
+  {- One message per monster, since each may have to ask the table which
+  investigator it takes, and those asks come one at a time. -}
+  CheckEngagements -> do
+    standing <- uses #monsters (filter ((== Ready) . (.state)) . Map.elems)
+    lingering <- filterM (fmap (not . null) . investigatorsAt . (.space)) standing
+    pushAll [CheckEngagement m.card | m <- lingering]
   -- Encounter phase (rule 203)
   BeginEncounterPhase -> do
     enterPhase EncounterPhase
@@ -1959,6 +1958,30 @@ refreshActionPrompt = do
 enterWith :: MoveState -> SpaceId -> GameM Bool
 enterWith ms sid =
   if ms.ignoringMonsters then pure False else noticedEngageOnEntry ms.investigator sid
+
+{- | Rule 467.5: a monster standing ready in a space engages an investigator there,
+for whatever reason it came to be standing there. Prey, Massive and Elusive are
+settled by 'engageTargets'; a monster holding its quarry, and anyone it overlooks,
+are left where they are. Only a ready monster is asked, so an exhausted one -- what
+the evade action leaves behind -- stays out of it.
+-}
+monsterEngagesHere :: CardId -> SpaceId -> GameM ()
+monsterEngagesHere mid sid = do
+  ready <- isMonsterReady mid
+  holds <- monsterHoldsItsQuarry mid
+  when (ready && not holds) do
+    here <- investigatorsAt sid
+    present <- filterM (fmap not . monsterIgnores mid . (.id)) here
+    prey <- activationPrey mid
+    engageTargets mid present prey >>= \case
+      Right is -> for_ is \i ->
+        engagementReplacement mid i.id >>= \case
+          Just instead -> pushAll instead
+          Nothing -> engage i.id mid
+      Left pool ->
+        chooseGroup
+          "Choose the investigator the monster engages"
+          [Choice (InvestigatorLabel i.id) [EngageMonster i.id mid] | i <- pool]
 
 -- | Walking into a space engages what is there, bar what passes you by.
 noticedEngageOnEntry :: InvestigatorId -> SpaceId -> GameM Bool
