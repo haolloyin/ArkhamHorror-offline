@@ -1023,6 +1023,8 @@ dispatch msg = case msg of
           , Choice (TextLabel r.label) r.messages
           ]
   PlaceMonsterNow mid sid state -> do
+    -- a monster on the board is not also waiting in a pile
+    removeCardEverywhere mid
     #monsters
       . at mid
       ?= Monster {card = mid, space = sid, state, damage = 0, markers = [], prey = Nothing}
