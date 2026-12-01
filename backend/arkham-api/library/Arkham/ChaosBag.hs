@@ -1095,10 +1095,14 @@ instance RunMessage ChaosBag where
       Just choice' -> do
         let updatedChoice = replaceFirstChoice source iid SetAside groupChoice choice'
         pure $ c & choiceL ?~ updatedChoice
-    RevealChaosToken SkillTestSource {} _ token ->
+    -- Only a token the bag holds is set aside for return. Seal of the Elder Sign
+    -- (5) conjures one for TreatRevealedChaosTokenAs, and returning that would
+    -- grow the bag by a token it never had.
+    RevealChaosToken SkillTestSource {} _ token -> do
+      let fromBag = token `elem` (chaosBagChaosTokens <> chaosBagSetAsideChaosTokens)
       pure
         $ c
-        & (setAsideChaosTokensL %~ nub . (filter (not . (.sealed)) [token] <>))
+        & (setAsideChaosTokensL %~ if fromBag then nub . (filter (not . (.sealed)) [token] <>) else id)
         & (revealedChaosTokensL %~ nub . ([token] <>))
         & (chaosTokensL %~ filter (/= token))
     ForTarget (SkillTestTarget _) (RevealChaosToken SkillTestSource {} _ token) ->
