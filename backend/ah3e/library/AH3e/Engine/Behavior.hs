@@ -23,6 +23,12 @@ data ComponentActionDef = ComponentActionDef
 data Reaction = Reaction {key :: Text, label :: Text, messages :: [Message]}
   deriving stock Generic
 
+{- | Which of a component's action lists an index addresses. Both lists count from
+zero, so the slot is what tells them apart.
+-}
+data ActionSlot = ComponentSlot Int | FreeSlot Int
+  deriving stock (Show, Eq)
+
 -- | What is about to be put down on the board, for a card that may stop it.
 data Placement = PlacingDoom | PlacingMonster CardId
   deriving stock (Show, Eq)
@@ -42,6 +48,11 @@ data AssetBehavior = AssetBehavior
   , freeActions :: [ComponentActionDef]
   {- ^ what a card printed "during your turn, you may ..." offers: it costs none of
   their actions and stays available once both are spent.
+  -}
+  , actionWarning :: CardId -> InvestigatorId -> ActionSlot -> GameM (Maybe Text)
+  {- ^ an advisory on one of the two action lists above, read when the prompt is
+  built. For an action that is legal and payable but would not do what it reads as
+  doing in this position -- On the Lam against none but epic monsters.
   -}
   , encounterAbilities :: [ComponentActionDef]
   {- ^ what a card printed "Encounter:" offers in place of the encounter its owner
@@ -249,6 +260,7 @@ defaultAssetBehavior =
     , componentActions = []
     , stopsPlacement = \_ _ _ _ -> pure []
     , freeActions = []
+    , actionWarning = \_ _ _ -> pure Nothing
     , encounterAbilities = []
     , reckoning = Nothing
     , reactions = \_ _ -> pure []
@@ -540,6 +552,8 @@ data CodexBehavior = CodexBehavior
   , componentActions :: [ComponentActionDef]
   , freeActions :: [ComponentActionDef]
   -- ^ what the card offers during a turn without spending an action
+  , actionWarning :: CodexEntry -> InvestigatorId -> ActionSlot -> GameM (Maybe Text)
+  -- ^ as 'AH3e.Engine.Behavior.AssetBehavior', for one of the two lists above
   , investigatorClueReplacement :: CodexEntry -> InvestigatorId -> Int -> GameM (Maybe [Message])
   {- ^ what happens instead when an investigator would gain clues; the first card
   to answer wins (Nightmare Plague takes them onto itself)
@@ -609,6 +623,7 @@ defaultCodexBehavior =
     , sheetDoomReplacement = \_ _ -> pure Nothing
     , componentActions = []
     , freeActions = []
+    , actionWarning = \_ _ _ -> pure Nothing
     , investigatorClueReplacement = \_ _ _ -> pure Nothing
     , tokenDrawn = \_ _ _ -> pure []
     , reactions = \_ _ _ -> pure []
@@ -628,6 +643,8 @@ defaultCodexBehavior =
 
 data InvestigatorBehavior = InvestigatorBehavior
   { componentActions :: [ComponentActionDef]
+  , actionWarning :: InvestigatorId -> ActionSlot -> GameM (Maybe Text)
+  -- ^ as 'AH3e.Engine.Behavior.AssetBehavior', for the list above
   , reactions :: InvestigatorId -> Trigger -> GameM [Reaction]
   , testOptions :: InvestigatorId -> TestState -> GameM [Reaction]
   -- ^ what the sheet itself offers while its investigator's test resolves
@@ -674,6 +691,7 @@ defaultInvestigatorBehavior :: InvestigatorBehavior
 defaultInvestigatorBehavior =
   InvestigatorBehavior
     { componentActions = []
+    , actionWarning = \_ _ -> pure Nothing
     , reactions = \_ _ -> pure []
     , testOptions = \_ _ -> pure []
     , mayTakeEngagement = False

@@ -63,6 +63,16 @@ componentActionsFor iid = do
         ]
   pure (sheet <> cards <> codexActions)
 
+{- | The advisory the component behind one action offers about taking it here, if
+any. The slot says which of its two lists the index counts into.
+-}
+actionWarningFor :: InvestigatorId -> ComponentRef -> ActionSlot -> GameM (Maybe Text)
+actionWarningFor iid ref slot = case ref of
+  CardRef cid -> assetBehavior cid >>= \b -> b.actionWarning cid iid slot
+  SheetRef who -> (investigatorBehavior who).actionWarning iid slot
+  CodexRef n ->
+    codexEntry n >>= maybe (pure Nothing) \e -> (codexBehavior n).actionWarning e iid slot
+
 lookupComponentAction :: InvestigatorId -> ComponentRef -> Int -> GameM (Maybe ComponentActionDef)
 lookupComponentAction iid ref n = do
   as <- componentActionsFor iid

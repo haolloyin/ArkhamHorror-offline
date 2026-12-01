@@ -236,8 +236,9 @@ dispatch msg = case msg of
                 <> closing
                 <> [EndActionTurn iid]
             endTurn = Choice (DoneLabel "End turn") wrapUp
-            freeChoices =
-              [Choice (TextLabel a.label) [PerformFreeAction iid ref n] | (ref, n, a) <- free]
+        freeChoices <- for free \(ref, n, a) -> do
+          note <- actionWarningFor iid ref (FreeSlot n)
+          pure (Choice (noted note (TextLabel a.label)) [PerformFreeAction iid ref n])
         if i.actionsTaken >= allowance
           then
             if null freeChoices
@@ -248,20 +249,11 @@ dispatch msg = case msg of
               then chooseFor iid "You are delayed" [label "Stand up (skips this action)" [StandUp iid], endTurn]
               else do
                 actions <- legalActions iid
-                -- a card or codex action is shown by its own name, not as "ComponentAction ..."
                 components <- componentActionsFor iid
-                let actionLabel = \case
-                      ComponentAction ref n
-                        | (name : _) <- [def.label | (r, k, def) <- components, r == ref, k == n] ->
-                            TextLabel name
-                      a -> ActionLabel a
-                chooseFor
-                  iid
-                  actionPrompt
-                  ( [Choice (actionLabel a) [PerformAction iid a] | a <- actions]
-                      <> freeChoices
-                      <> [endTurn]
-                  )
+                actionChoices <- for actions \a -> do
+                  lbl <- actionChoiceLabel iid components a
+                  pure (Choice lbl [PerformAction iid a])
+                chooseFor iid actionPrompt (actionChoices <> freeChoices <> [endTurn])
   StandUp iid -> do
     investigatorL iid . #delayed .= False
     d <- getInvestigatorDef iid
@@ -285,15 +277,10 @@ dispatch msg = case msg of
     options <- legalActions iid
     investigatorL iid . #performed .= i.performed
     components <- componentActionsFor iid
-    let actionLabel = \case
-          ComponentAction ref n
-            | (name : _) <- [def.label | (r, k, def) <- components, r == ref, k == n] ->
-                TextLabel name
-          a -> ActionLabel a
-    chooseFor
-      iid
-      "Take an additional action"
-      [Choice (actionLabel k) [PerformGrantedAction iid k (k `elem` i.performed)] | k <- options]
+    granted <- for options \k -> do
+      lbl <- actionChoiceLabel iid components k
+      pure (Choice lbl [PerformGrantedAction iid k (k `elem` i.performed)])
+    chooseFor iid "Take an additional action" granted
   OfferGrantedAction from kind -> do
     others <- filter ((/= from) . (.id)) <$> playingInvestigators
     takers <- filterM (fmap (elem kind) . legalActions . (.id)) others
@@ -1946,6 +1933,22 @@ feed plan mid = do
 -- | What the turn player is asked while choosing what to do with an action.
 actionPrompt :: Text
 actionPrompt = "Perform an action"
+
+-- | A label, carrying an advisory about choosing it when its component offered one.
+noted :: Maybe Text -> Label -> Label
+noted = maybe id (flip NotedLabel)
+
+{- | A card or codex action is shown by its own name, not as "ComponentAction ...",
+with whatever its component says about taking it from where the turn player stands.
+-}
+actionChoiceLabel
+  :: InvestigatorId -> [(ComponentRef, Int, ComponentActionDef)] -> ActionKind -> GameM Label
+actionChoiceLabel iid components = \case
+  ComponentAction ref n
+    | (name : _) <- [def.label | (r, k, def) <- components, r == ref, k == n] -> do
+        note <- actionWarningFor iid ref (ComponentSlot n)
+        pure (noted note (TextLabel name))
+  a -> pure (ActionLabel a)
 
 {- | A debug change can add or remove what the turn player may do -- clues make a
 research action legal, a defeated monster makes an attack illegal -- so their action

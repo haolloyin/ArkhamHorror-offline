@@ -255,13 +255,37 @@ onTheLam =
            , perform = \ctx -> push (ResolveEffect ctx (Pay (CostHorror 1) (Custom "on-the-lam")))
            }
        ]
+    & #actionWarning
+    .~ \_ iid _ -> heldByAnEpic iid
+
+{- | The horror is spent and the round's hiding bought whether or not anything lets
+go, so an investigator held by nothing but epic monsters is told before they pay.
+Nothing engaged at all is a fair use of the hiding, and says nothing.
+-}
+heldByAnEpic :: InvestigatorId -> GameM (Maybe Text)
+heldByAnEpic iid = do
+  (ms, ordinary) <- engagedSplit iid
+  pure
+    $ if null ms || not (null ordinary)
+      then Nothing
+      else
+        Just
+          "Only epic monsters are engaged with you, and this disengages neither them nor their grip on your turn. You still suffer one horror, and non-epic monsters will not engage you this round."
+
+-- | Everything engaged with them, and the non-epic part of it that On the Lam moves.
+engagedSplit :: InvestigatorId -> GameM ([Monster], [Monster])
+engagedSplit iid = do
+  ms <- uses #monsters (filter (isEngagedWith iid) . Map.elems)
+  ordinary <- filterM (fmap (not . (.epic)) . monsterDef . (.card)) ms
+  pure (ms, ordinary)
 
 laylow :: EffectCtx -> GameM ()
 laylow ctx = do
   let iid = ctx.investigator
-  ms <- uses #monsters (filter (isEngagedWith iid) . Map.elems)
-  ordinary <- filterM (fmap (not . (.epic)) . monsterDef . (.card)) ms
-  logText "You slip away into the night"
+  (ms, ordinary) <- engagedSplit iid
+  if null ordinary && not (null ms)
+    then logText "You run, and whatever has you does not let go"
+    else logText "You slip away into the night"
   pushAll
     $ [MarkAbilityUsed iid hiddenForTheRound]
     <> concat [[DisengageMonster iid m.card, ExhaustMonster m.card] | m <- ordinary]

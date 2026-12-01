@@ -390,6 +390,11 @@ data Label
     dealt no copy to borrow a picture from
     -}
     CardCodesLabel Text [CardCode]
+  | {- | any label, plus an advisory about taking it: the cost is payable and the
+    choice is legal, but it would not do all it reads as doing. The UI shows it as
+    a warning beside the label rather than as part of it.
+    -}
+    NotedLabel Label Text
   deriving stock (Show, Eq, Generic)
   deriving anyclass (ToJSON, FromJSON)
 
