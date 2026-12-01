@@ -111,20 +111,17 @@ onAttack f = defaultMonsterBehavior & #afterAttack .~ f
 onDisengage :: (CardId -> InvestigatorId -> GameM [Message]) -> MonsterBehavior
 onDisengage f = defaultMonsterBehavior & #afterDisengage .~ f
 
-{- | "Reward -- After you defeat this monster as part of an attack action, you
-gain X." An investigator as the source is what makes it an attack rather than a
-card going off at it.
--}
+-- | "Reward -- After you defeat this monster as part of an attack action, you gain X."
 reward :: Effect -> MonsterBehavior
 reward gain = onDefeatBy \iid -> pure [ResolveEffect (ctxFor iid) gain]
 
+{- | "After you defeat this monster as part of an attack action, ...", which the
+attack action itself reports once the monster is gone. Not the source of the
+killing blow: a card that adds damage during the action (Lita Chantler) supplies
+its own, and that is still the attack action defeating it.
+-}
 onDefeatBy :: (InvestigatorId -> GameM [Message]) -> MonsterBehavior
-onDefeatBy f =
-  defaultMonsterBehavior
-    & #afterDefeated
-    .~ \_ src -> case src of
-      SourceInvestigator iid -> f iid
-      _ -> pure []
+onDefeatBy f = defaultMonsterBehavior & #afterDefeatedInAttack .~ \_ iid -> f iid
 
 -- | "you become CURSED unless you spend one remnant"
 cursedUnlessRemnant :: Effect

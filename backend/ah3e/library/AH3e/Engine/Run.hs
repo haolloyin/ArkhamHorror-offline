@@ -1077,9 +1077,14 @@ dispatch msg = case msg of
     own <- if gone then pure [] else b.afterAttackAction mid iid dealt
     -- "even if you defeat it", so this one is asked of a monster already gone
     exacted <- if dealt then b.afterDamagedInAttack mid iid else pure []
+    {- "After you defeat this monster as part of an attack action", which is this
+    action having finished it rather than whichever source landed the last point;
+    a card that adds damage during the action (Lita Chantler) supplies its own. -}
+    rewarded <- if gone then b.afterDefeatedInAttack mid iid else pure []
     pushAll
       $ own
       <> exacted
+      <> rewarded
       <> [MonsterAttacks r.card iid | r <- retaliators, r.card /= mid || not dealt]
       <> [CheckReactions (AfterDamageMonsterInAttack iid mid) [] | dealt]
       <> [CheckReactions (AfterDefeatMonsterInAttack iid) [] | gone]

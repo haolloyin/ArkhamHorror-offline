@@ -413,8 +413,11 @@ data MonsterBehavior = MonsterBehavior
   , afterAttack :: CardId -> InvestigatorId -> GameM [Message]
   -- ^ what it does to the investigator it has just attacked
   , afterDefeated :: CardId -> Source -> GameM [Message]
-  {- ^ what it leaves behind, or exacts, as it goes. The source says who finished
-  it: an investigator means an attack action, which is what most of them ask for.
+  {- ^ what it leaves behind, or exacts, however it went down. The source says
+  only what landed the last point, which is not the same as who defeated it: a
+  card that adds damage during an attack action (Lita Chantler) supplies its own,
+  so anything printing "as part of an attack action" wants
+  'afterDefeatedInAttack' instead.
   -}
   , afterEngaged :: CardId -> InvestigatorId -> GameM [Message]
   -- ^ what it does to whoever it has just closed with
@@ -438,6 +441,12 @@ data MonsterBehavior = MonsterBehavior
   , afterDamagedInAttack :: CardId -> InvestigatorId -> GameM [Message]
   {- ^ what it exacts for being damaged by an attack action, asked whether or not
   that damage finished it ("even if you defeat it" -- Gluttonous Giant)
+  -}
+  , afterDefeatedInAttack :: CardId -> InvestigatorId -> GameM [Message]
+  {- ^ what it leaves behind, or exacts, for having been defeated as part of an
+  attack action -- the phrase every monster-side Reward prints. Asked of a monster
+  already off the board, and deliberately indifferent to which source landed the
+  last point, since a card that adds damage during the action supplies its own.
   -}
   , afterExhausted :: CardId -> GameM [Message]
   -- ^ what it does to itself on being exhausted (Crashing Specter)
@@ -472,6 +481,7 @@ defaultMonsterBehavior =
     , afterAnotherDefeated = \_ _ _ -> pure []
     , afterAttackAction = \_ _ _ -> pure []
     , afterDamagedInAttack = \_ _ -> pure []
+    , afterDefeatedInAttack = \_ _ -> pure []
     , afterExhausted = \_ -> pure []
     , afterDisengage = \_ _ -> pure []
     , holdsItsQuarry = False
