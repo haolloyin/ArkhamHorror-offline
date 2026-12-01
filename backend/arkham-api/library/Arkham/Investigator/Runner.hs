@@ -184,6 +184,7 @@ import Arkham.Zone qualified as Zone
 import Control.Lens (each, non, sumOf)
 import Control.Monad.State.Strict (evalStateT, get, modify)
 import Data.List qualified as List
+import Data.List.Extra (nubOrdOn)
 import Data.Map.Strict qualified as Map
 import Data.Monoid
 import Data.Set qualified as Set
@@ -824,7 +825,13 @@ runInvestigatorMessage msg a@InvestigatorAttrs {..} = runQueueT $ case msg of
   AddDeckBuildingAdjustment iid adjustment | iid == investigatorId -> do
     pure $ a & deckBuildingAdjustmentsL %~ (adjustment :)
   SetupInvestigator iid | iid == investigatorId -> do
-    shuffled <- shuffle (unDeck investigatorDeck)
+    -- One card id is one card in a deck. A deck that reaches setup holding the same id
+    -- twice has been corrupted upstream, and the duplicates are not harmless: every
+    -- removal-by-card-id (draw, reveal, obtain) deletes *all* of them while only one card
+    -- arrives in hand, so the deck bleeds entries and card ids end up in no zone at all
+    -- (#6109). This is the last point setup owns the deck, so collapse them here.
+    let deduped = nubOrdOn toCardId (unDeck investigatorDeck)
+    shuffled <- shuffle deduped
     -- A CannotPutIntoPlay modifier (e.g. a campaign-wide restriction) keeps a
     -- card that would otherwise start in play in the deck instead.
     setupModifiers <- getModifiers a

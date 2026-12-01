@@ -1076,7 +1076,7 @@ handlePutCardOnTopOfDeck a@InvestigatorAttrs {..} iid card = do
     PlayerCard pc ->
       pure
         $ a
-        & (deckL %~ Deck . (pc :) . filter (/= pc) . unDeck)
+        & (deckL %~ Deck . (pc :) . filter ((/= pc.id) . toCardId) . unDeck)
         & handL
         %~ filter (/= card)
         & discardL
@@ -1103,7 +1103,7 @@ handlePutCardOnBottomOfDeck a@InvestigatorAttrs {..} iid card = do
     PlayerCard pc ->
       pure
         $ a
-        & (deckL %~ Deck . (<> [pc]) . filter (/= pc) . unDeck)
+        & (deckL %~ Deck . (<> [pc]) . filter ((/= pc.id) . toCardId) . unDeck)
         & (handL %~ filter (/= card))
         & (discardL %~ filter ((/= pc.id) . toCardId))
         & (foundCardsL . each %~ filter (/= PlayerCard pc))
@@ -1214,7 +1214,11 @@ handleShuffleCardsIntoDeck a@InvestigatorAttrs {..} iid = do
 
 handleShuffleCardsIntoDeckV2 a@InvestigatorAttrs {..} iid cards = do
   let (cards', essenceOfTheDreams) = partition ((/= "06113") . toCardCode) $ mapMaybe (preview _PlayerCard) cards
-  deck <- shuffleM $ cards' <> filter (`notElem` cards') (unDeck investigatorDeck)
+  -- By card id: a returning card whose record differs from the deck's copy in any field
+  -- (owner, mutation, taboo, meta) slipped past structural equality and was shuffled in
+  -- as a *second* entry for the same physical card (#6109).
+  let returningIds = map toCardId cards'
+  deck <- shuffleM $ cards' <> filter ((`notElem` returningIds) . toCardId) (unDeck investigatorDeck)
   pure
     $ a
     & deckL
