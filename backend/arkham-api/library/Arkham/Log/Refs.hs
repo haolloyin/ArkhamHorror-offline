@@ -50,13 +50,19 @@ import Text.Read (readMaybe)
 
 {- | A location chip, drawing its back when the location is not yet revealed --
 which is why this needs game state and the pure constructor cannot do it.
+
+The name comes from 'LocationName', not from the card, because a card's name is
+the /printed/ one: for a two-sided location that is the unrevealed face, so a
+revealed VIP Area was named "Back Hall Doorway" in the log while its chip drew
+the VIP Area art. 'LocationName' picks the face that is up.
 -}
 locationRefFor :: HasGame m => LocationId -> m LogRef
 locationRefFor lid = do
   mCard <- fieldMay LocationCard lid
+  mName <- fieldMay LocationName lid
   revealed <- fromMaybe False <$> fieldMay LocationRevealed lid
   pure $ case mCard of
-    Just card -> locationRef lid (toName card) (toCardCode card) revealed
+    Just card -> locationRef lid (fromMaybe (toName card) mName) (toCardCode card) revealed
     Nothing -> fallbackRef RefLocation (idText lid)
 
 {- | An investigator chip with its real name.
