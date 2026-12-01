@@ -15,7 +15,7 @@
 #
 #   a / f / t     stop or start the api, the frontend, the 3ed frontend
 #   A / F / T     restart it
-#   l             cycle which server's output is shown
+#   l / L         cycle which server's output is shown (L the other way)
 #   s             print a status block
 #   b             open the frontend in a browser
 #   ?             the key list
@@ -23,18 +23,30 @@
 #
 # Usage:
 #   scripts/boot                       # all three, CDN off
+#   scripts/boot --test --debug        # ...and the suite every rebuild, with
+#                                      # Arkham.Debug logging -- what `make
+#                                      # dev.up` runs
 #   scripts/boot --no-3ed              # leave the third edition frontend out
 #   scripts/boot --only api,web        # just those
-#   DEBUG=1 scripts/boot               # API info logging (Arkham.Debug)
-#   API_TARGET=api.watch.test.entr.log scripts/boot   # run the suite too
+#   DEBUG=1 scripts/boot               # same as --debug
+#   API_TARGET=api.watch.test.entr.log scripts/boot   # same as --test
 #
-# Knobs: API_TARGET, API_PORT, WEB_PORT, WEB3ED_PORT, LOG_DIR, DEBUG.
+# Knobs: API_TARGET, API_PORT, WEB_PORT, WEB3ED_PORT, LOG_DIR, DEBUG,
+# THIRD_EDITION_URL.
+#
+# THIRD_EDITION_URL is set for the api automatically whenever the 3ed frontend
+# is part of the run, because the two facts are the same fact: the home page
+# only renders its third edition panel when the backend was told where that app
+# is served (settings.yml, third-edition-url), so a run with `3ed` up and the
+# variable unset starts the server and then hides the only link to it. Left
+# alone when 3ed is out, which is what development and the offline package
+# otherwise want, and overridden by setting it yourself.
 #
 # Why api.watch.entr.log is the default backend target: stack's --file-watch no
 # longer sees edits under library/ on this tree (backend/Makefile explains why
 # at length), so api.watch would sit there while you edited cards. The .entr
 # targets poll instead and do rebuild. The .log suffix tees the build into
-# .claude/build.host so agents can read compile errors; it costs nothing.
+# .claude/build.log so agents can read compile errors; it costs nothing.
 #
 # VITE_ASSET_HOST is exported *empty* rather than left alone, because
 # frontend/src/stores/site_settings.ts only falls back to the CDN when it is
@@ -53,13 +65,17 @@ fi
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT" || exit 1
 
-API_TARGET=${API_TARGET:-api.watch.entr.log}
 API_PORT=${API_PORT:-3002}  # backend/arkham-api/config/settings.yml default
 WEB_PORT=${WEB_PORT:-8080}  # frontend/vite.config.js
 WEB3ED_PORT=${WEB3ED_PORT:-8081}
 LOG_DIR=${LOG_DIR:-$ROOT/tmp/dev}
 
+# --test / --debug are the flag forms of the two API_TARGET/DEBUG knobs, so the
+# common setup is a flag rather than an environment incantation. An explicit
+# API_TARGET still wins unless --test/--no-test says otherwise.
 WANT=api,web,3ed
+WANT_TEST=
+WANT_DEBUG=
 while [ $# -gt 0 ]; do
   case $1 in
     --no-3ed) WANT=api,web ;;
@@ -67,6 +83,10 @@ while [ $# -gt 0 ]; do
     --only=*) WANT=${1#--only=} ;;
     --target) shift; API_TARGET=${1:-} ;;
     --target=*) API_TARGET=${1#--target=} ;;
+    --test) WANT_TEST=1 ;;
+    --no-test) WANT_TEST=0 ;;
+    --debug) WANT_DEBUG=1 ;;
+    --no-debug) WANT_DEBUG=0 ;;
     -h | --help)
       sed -n '2,/^set -uo/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//; $d'
       exit 0
@@ -75,6 +95,17 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+
+case $WANT_TEST in
+  1) API_TARGET=api.watch.test.entr.log ;;
+  0) API_TARGET=api.watch.entr.log ;;
+  *) API_TARGET=${API_TARGET:-api.watch.entr.log} ;;
+esac
+
+case $WANT_DEBUG in
+  1) DEBUG=1 ;;
+  0) DEBUG= ;;
+esac
 
 # ------------------------------------------------------------------- colours
 
@@ -143,6 +174,11 @@ cmd_for() { # the command line each service runs, as a single string
   case ${KEYS[i]} in
     api)
       [ -n "${DEBUG:-}" ] && api_env="$api_env DEBUG=$DEBUG"
+      # API_ENV is spliced into the `stack exec arkham-api` line inside the
+      # make recipe, so it has to be one shell word per assignment and the URL
+      # must not be quoted into a single argument -- see backend/Makefile.
+      [ -n "${THIRD_EDITION_URL:-}" ] &&
+        api_env="$api_env THIRD_EDITION_URL=$THIRD_EDITION_URL"
       printf 'make --no-print-directory %q API_ENV=%q' "$API_TARGET" "$api_env"
       ;;
     web | 3ed)
@@ -238,6 +274,13 @@ fi
 if [ "${ENABLED[2]}" = 1 ] &&
   [ -z "$(find "$ROOT/frontend-3ed/public/img/ah3e" -type f -print -quit 2>/dev/null)" ]; then
   warn "no third edition images under frontend-3ed/public/img/ah3e -- run 'make fetch-images-3ed' (~106MB)"
+fi
+
+# The api is told where the 3ed app is exactly when this run serves it -- after
+# preflight, so a checkout without frontend-3ed does not advertise a dead link.
+if [ "${ENABLED[2]}" = 1 ]; then
+  THIRD_EDITION_URL=${THIRD_EDITION_URL:-http://localhost:$WEB3ED_PORT}
+  ok "api will advertise 3ed at $THIRD_EDITION_URL"
 fi
 
 mkdir -p "$LOG_DIR" || die "cannot create $LOG_DIR"
@@ -358,7 +401,7 @@ draw_header() {
 
   printf '\033[%d;1H\033[K  %s%s%s\n' "$row" "$DIM" "$rule" "$RESET"
   row=$((row + 1))
-  printf '\033[%d;1H\033[K  %sa/f/t%s toggle %s·%s %sA/F/T%s restart %s·%s %sl%s logs:%s %s·%s %ss%s status %s·%s %sb%s browser %s·%s %sq%s quit\n' \
+  printf '\033[%d;1H\033[K  %sa/f/t%s toggle %s·%s %sA/F/T%s restart %s·%s %sl/L%s logs:%s %s·%s %ss%s status %s·%s %sb%s browser %s·%s %sq%s quit\n' \
     "$row" "$BOLD" "$RESET" "$DIM" "$RESET" "$BOLD" "$RESET" "$DIM" "$RESET" \
     "$BOLD" "$RESET" "$FILTER" "$DIM" "$RESET" "$BOLD" "$RESET" "$DIM" "$RESET" \
     "$BOLD" "$RESET" "$DIM" "$RESET" "$BOLD" "$RESET"
@@ -586,8 +629,8 @@ status_block() {
       say "   ${KEYS[i]}  ${PHASE[i]} ${NOTE[i]:+-- ${NOTE[i]}}  http://localhost:${PORTS[i]}"
     fi
   done
-  say "   logs  ${LOG_DIR#$ROOT/}/{api,web,3ed}.log"
-  say "   api   make $API_TARGET${DEBUG:+  DEBUG=$DEBUG}"
+  say "   logs  ${LOG_DIR#$ROOT/}/{api,web,3ed}.log  (showing: $FILTER)"
+  say "   api   make $API_TARGET${DEBUG:+  DEBUG=$DEBUG}${THIRD_EDITION_URL:+  THIRD_EDITION_URL=$THIRD_EDITION_URL}"
   say ""
 }
 
@@ -596,7 +639,7 @@ help_block() {
   say "   ${BOLD}keys${RESET}"
   say "   a f t   stop or start the api, the frontend, the 3ed frontend"
   say "   A F T   restart it"
-  say "   l       cycle the output shown: all, api, web, 3ed"
+  say "   l L     cycle the output shown: all, api, web, 3ed (L backwards)"
   say "   s       this status block"
   say "   b       open the frontend in a browser"
   say "   q       quit, stopping everything"
@@ -604,7 +647,7 @@ help_block() {
 }
 
 handle_key() {
-  local k=$1 i
+  local k=$1 i line
   case $k in
     a | f | t)
       i=$(idx_of "$k") || return 0
@@ -616,14 +659,28 @@ handle_key() {
       [ -n "${PGID[i]}" ] && stop_svc "$i"
       start_svc "$i"
       ;;
-    l)
-      case $FILTER in
-        all) FILTER=api ;;
-        api) FILTER=web ;;
-        web) FILTER=3ed ;;
-        *) FILTER=all ;;
-      esac
+    l | L)
+      if [ "$k" = l ]; then
+        case $FILTER in
+          all) FILTER=api ;; api) FILTER=web ;; web) FILTER=3ed ;; *) FILTER=all ;;
+        esac
+      else
+        case $FILTER in
+          all) FILTER=3ed ;; 3ed) FILTER=web ;; web) FILTER=api ;; *) FILTER=all ;;
+        esac
+      fi
       say "   ${BLUE}-${RESET} showing: $FILTER"
+      # Only new lines arrive over the bus, so a bare switch would leave the
+      # screen on the previous server's output until the new one says
+      # something -- which for a server that is idle and working correctly can
+      # be minutes. Replay its recent lines instead.
+      if [ "$FILTER" != all ] && [ -s "$LOG_DIR/$FILTER.log" ]; then
+        i=$(idx_of "$FILTER") || i=
+        say "   ${DIM}--- last lines of ${LOG_DIR#$ROOT/}/$FILTER.log ---${RESET}"
+        while IFS= read -r line; do
+          [ -n "$i" ] && emit "$i" "$line"
+        done < <(tail -n 40 "$LOG_DIR/$FILTER.log")
+      fi
       DIRTY=1
       ;;
     s) status_block ;;

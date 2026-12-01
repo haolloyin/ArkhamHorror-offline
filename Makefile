@@ -15,7 +15,7 @@ help:
 	@echo '  ${YELLOW}make${RESET} ${GREEN}<target>${RESET}'
 	@echo ''
 	@echo 'Targets:'
-	@awk '/^[a-zA-Z\-_0-9]+:/ { \
+	@awk '/^[a-zA-Z\-_0-9.]+:/ { \
 		helpMessage = match(lastLine, /^## (.*)/); \
 		if (helpMessage) { \
 			helpCommand = substr($$1, 0, index($$1, ":")-1); \
@@ -350,12 +350,18 @@ setup:
 
 ## Run the local dev stack, with per-server start/stop and build status
 boot:
-	@./scripts/boot
+	@./scripts/boot $(BOOT_ARGS)
 .PHONY: boot
 
-# What this used to run; scripts/boot replaced it.
-dev.up: boot
+## boot + the suite in the rebuild loop + DEBUG=1 (api, vite, 3ed vite)
+dev.up:
+	@./scripts/boot --test --debug $(BOOT_ARGS)
 .PHONY: dev.up
+
+## dev.up without the third edition frontend
+dev.up.no3ed:
+	@./scripts/boot --test --debug --no-3ed $(BOOT_ARGS)
+.PHONY: dev.up.no3ed
 
 ## Count lines of code
 count:

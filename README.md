@@ -109,7 +109,7 @@ and start them one at a time:
 | --- | --- |
 | `a` `f` `t` | stop or start the api, the frontend, the 3ed frontend |
 | `A` `F` `T` | restart it |
-| `l` | cycle which server's output is shown |
+| `l` `L` | cycle which server's output is shown (`L` the other way) |
 | `s` | print a status block |
 | `b` | open the frontend in a browser |
 | `q` | quit, stopping everything |
@@ -118,10 +118,23 @@ The backend rebuilds and restarts itself as you edit, vite keeps its hot
 reload, and each server's output also lands in `tmp/dev/`.
 
 `--no-3ed` leaves the third edition frontend out and `--only api,web` picks
-what to run. `DEBUG=1 ./scripts/boot` turns on the API's info logging (see
-`Arkham.Debug`). `API_TARGET=api.watch.test.entr.log ./scripts/boot` runs the
-test suite on every rebuild too. It always runs the frontends with an empty
-`VITE_ASSET_HOST`, so images come from `frontend/public` instead of the CDN.
+what to run. `--test` runs the test suite on every rebuild
+(`api.watch.test.entr.log`) and `--debug` turns on the API's info logging (see
+`Arkham.Debug`); `API_TARGET=` and `DEBUG=1` still do the same thing. Both
+together is the usual full-stack setup, so it has a target of its own:
+
+```
+make dev.up
+```
+
+Whenever the third edition frontend is part of the run, the API is given
+`THIRD_EDITION_URL=http://localhost:8081` — without it the backend does not
+know where that app is served and the home page hides the only link to it
+(`third-edition-url` in `backend/arkham-api/config/settings.yml`). Set the
+variable yourself to point somewhere else.
+
+`scripts/boot` always runs the frontends with an empty `VITE_ASSET_HOST`, so
+images come from `frontend/public` instead of the CDN.
 
 Either half still runs on its own, if you would rather keep two shells:
 
