@@ -14,6 +14,7 @@ import { faCode, faFilter, faGear, faLayerGroup, faBan, faCircleExclamation, faG
 import * as VueI18n from 'vue-i18n'
 import { loadLocaleMessages, normalizeLocale } from '@/locales/messages'
 import { setI18n } from '@/locales/i18n'
+import { loadMissingScope } from '@/locales/campaigns'
 import { preferredLanguage } from '@/locales/language'
 import mitt from 'mitt';
 import { installChunkRecovery, reloadIfStaleChunk } from '@/chunkRecovery'
@@ -44,6 +45,13 @@ async function bootstrap() {
     fallbackLocale: 'en', // set fallback locale
     legacy: false,
     warnHtmlMessage: false,
+    /* A key that resolved in no locale may belong to a campaign scope this
+     * session has not fetched -- an earned card citing the side story it was
+     * won in, say. Ask for that scope; returning nothing leaves vue-i18n to
+     * render the key for this pass, and the merge re-renders it. */
+    missing: (_locale, key) => {
+      loadMissingScope(key)
+    },
     messages: loadedMessages
   })
 
