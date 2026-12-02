@@ -2066,7 +2066,21 @@ runGameMessage msg g = case msg of
         EncounterCard ec -> push $ AddToEncounterDiscard ec
         VengeanceCard vc -> handleCard vc
 
-    handleCard =<< getCard cardId
+    {- A card that is in play is an entity, and the discard pile is not where it
+    lives: AddToDiscard alone leaves the asset in the play area with its card id
+    also in the discard, so one card shows up twice (#6110; the hollow pile's
+    twin is #6041). Hand it to the entity's own Discard instead, which runs the
+    WouldBeDiscarded batch, the leave-play windows, slots and attachments. -}
+    inPlay <-
+      concat
+        <$> sequence
+          [ map AssetTarget <$> select (AssetWithCardId cardId)
+          , map EventTarget <$> select (EventWithCardId cardId)
+          , map SkillTarget <$> select (SkillWithCardId cardId)
+          ]
+    case inPlay of
+      (target : _) -> push $ Discard Nothing GameSource target
+      [] -> handleCard =<< getCard cardId
     pure g
   Msg.PlaceUnderneath _ cards -> do
     pure
