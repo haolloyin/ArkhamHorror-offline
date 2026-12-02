@@ -4376,6 +4376,9 @@ enemyMatcherFilter es matcher' = do
         _ -> False
     EnemyCanBeDamagedBySource source -> flip filterM es \enemy -> do
       modifiers <- getModifiers (toTarget enemy)
+      -- The inShadows adjust is mirrored in Arkham.Helpers.Enemy.sourceCanDamageEnemy;
+      -- keep the two in step, or damage queued before the enemy entered the
+      -- shadows lands anyway (#6113).
       let inShadows = attr enemyPlacement enemy == InTheShadows
       let adjust = if inShadows then (CannotBeDamagedByPlayerSources AnySource :) else id
       adjust modifiers & allM \case
