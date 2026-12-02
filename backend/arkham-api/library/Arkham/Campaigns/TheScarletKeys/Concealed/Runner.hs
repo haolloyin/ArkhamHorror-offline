@@ -30,11 +30,13 @@ import Arkham.SkillTest.Base
 import Arkham.Source
 import Arkham.Target
 
+{- | The fight path addresses a mini-card by its own target, the evade path by its id coerced to an
+'EnemyId'. Either can arrive wrapped in a 'ProxyTarget' when the effect set one.
+-}
 isEnemyTarget :: ConcealedCard -> Target -> Bool
-isEnemyTarget c target =
-  isTarget (EnemyId $ coerce $ unConcealedCardId c.id) target || isActionTarget c target
+isEnemyTarget c target = isEither target || isEither (toProxyTarget target)
  where
-  isActionTarget a = isTarget a . toProxyTarget
+  isEither t = isTarget (EnemyId $ coerce $ unConcealedCardId c.id) t || isTarget c t
 
 {- | The location a concealed card counts as being at: its own, or the investigator's when it sits
 in the shadows in a grid position.
