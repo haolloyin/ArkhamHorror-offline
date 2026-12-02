@@ -1507,6 +1507,8 @@ dispatch msg = case msg of
       : [ Choice (CardLabel c) [DiscardFromDisplay c, RefillDisplay, CycleDisplay iid (n - 1)] | c <- display
         ]
   DiscardFromDisplay cid -> do
+    d <- getCardDef cid
+    logText (d.name <> " is discarded from the display")
     #decks . #display %= filter (/= cid)
     #decks . #item %= (<> [cid])
   RefillDisplay -> refillDisplay
@@ -1597,12 +1599,14 @@ dispatch msg = case msg of
               logText ("Headline: " <> d.name)
               asked <- use #questionsAsked
               let ctx = EffectCtx {investigator = iid, source = SourceHeadline cid, testResult = Nothing}
+              -- a rumor prints "Add this card to the codex" ahead of whatever else it
+              -- does, and what it does reads itself back off the codex: Stocks Stutter
+              -- shrinks the display, Piscine Pox lowers health
               pushAll
-                [ ResolveEffect ctx h.effect
-                , AcknowledgeHeadline iid asked
-                , DiscardHeadline cid
-                , ClearActiveCard cid
-                ]
+                $ [DiscardHeadline cid | h.rumor]
+                <> [ResolveEffect ctx h.effect, AcknowledgeHeadline iid asked]
+                <> [DiscardHeadline cid | not h.rumor]
+                <> [ClearActiveCard cid]
             _ -> error "not a headline"
   DiscardHeadline cid -> do
     d <- getCardDef cid
@@ -1612,6 +1616,8 @@ dispatch msg = case msg of
         for_ old \r -> #decks . #headlineDiscard %= (r.card :)
         #rumor ?= Rumor {card = cid, doom = 0}
         logText (d.name <> " is added to the codex")
+        -- the rumor it replaced may have been the one shrinking the display
+        push RefillDisplay
       _ -> #decks . #headlineDiscard %= (cid :)
   DiscardRumor -> do
     old <- use #rumor
@@ -1620,6 +1626,8 @@ dispatch msg = case msg of
       d <- getCardDef r.card
       logText (d.name <> " is discarded")
     #rumor .= Nothing
+    -- a rumor that was shrinking the display is no longer doing so
+    push RefillDisplay
   AddRumorDoom -> do
     #rumor . _Just . #doom += 1
     old <- use #rumor
