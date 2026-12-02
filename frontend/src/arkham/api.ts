@@ -22,7 +22,7 @@ import * as NewGame from '@/arkham/types/NewGame'
 import * as JsonDecoder from 'ts.data.json';
 import { registerArtVariants } from '@/arkham/artVariants'
 import { loadCampaignMessages } from '@/locales/campaigns'
-import { campaignIdToI18n, scenarioToKeyI18n } from '@/arkham/types/Scenario'
+import { campaignIdToI18n, scenarioToKeyI18n, type Scenario } from '@/arkham/types/Scenario'
 
 interface FetchData {
   playerId: string
@@ -55,22 +55,36 @@ interface FetchReplay {
  * A campaign names its own scope; a standalone has no campaign, and its
  * scenario's scope root is the file its prose lives in ("standalone"). A
  * homebrew campaign falls out of the same call, since `campaignIdToI18n`
- * forwards a ":"-prefixed id to `homebrewCampaignScope`. */
+ * forwards a ":"-prefixed id to `homebrewCampaignScope`.
+ *
+ * Both are asked for, not one: a side story played inside a campaign is a game
+ * with a campaign AND a scenario whose prose lives somewhere else entirely --
+ * Fortune and Folly in The Scarlet Keys is `standalone.fortuneAndFolly`, so
+ * stopping at the campaign's scope left the whole scenario rendering its keys. */
 const withCampaignMessages = async <T extends { game: Game }>(result: T): Promise<T> => {
-  await loadCampaignMessages(campaignScopeOf(result.game))
+  await loadCampaignMessages(campaignScopesOf(result.game))
   return result
 }
 
-const campaignScopeOf = (game: Game): string | null => {
-  if (game.campaign) return campaignIdToI18n(game.campaign.id)
-  if (game.scenario) return scenarioToKeyI18n(game.scenario)
-  return null
+const campaignScopesOf = (game: Game): (string | null)[] => [
+  game.campaign ? campaignIdToI18n(game.campaign.id) : null,
+  game.scenario ? scenarioScopeOf(game.scenario) : null,
+]
+
+/* `scenarioIdToI18n` throws for a scenario it does not know -- a homebrew id
+ * whose content is not installed. That is not a reason to fail a game load. */
+const scenarioScopeOf = (scenario: Scenario): string | null => {
+  try {
+    return scenarioToKeyI18n(scenario)
+  } catch {
+    return null
+  }
 }
 
 export const fetchJoinGame = async (gameId: string): Promise<Game> => {
   const { data } = await api.get(`arkham/games/${gameId}/join`)
   const game = await gameDecoder.decodePromise(data);
-  await loadCampaignMessages(campaignScopeOf(game))
+  await loadCampaignMessages(campaignScopesOf(game))
   return game
 }
 

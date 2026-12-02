@@ -130,18 +130,26 @@ async function loadInto(locale: string, scope: string): Promise<void> {
 /**
  * Make `scope`'s messages available, in the active locale and in `en`.
  *
+ * Takes one scope or several: a game can need two at once, a campaign's own
+ * prose plus that of a side story being played inside it, whose text lives
+ * under `standalone` and not under the campaign.
+ *
  * Safe to call with a scope that has no files, with `null`, and repeatedly --
  * which is what lets callers put it on a watcher without tracking what they
  * have already asked for.
  */
-export async function loadCampaignMessages(scope: string | null | undefined): Promise<void> {
-  if (!scope) return
+export async function loadCampaignMessages(
+  scope: string | null | undefined | readonly (string | null | undefined)[],
+): Promise<void> {
+  const scopes = Array.isArray(scope) ? scope : [scope]
   // `campaignIdToI18n` answers "standalone.guardiansOfTheAbyss" for a
   // standalone; the file that holds it is the root scope's.
-  const root = scope.split('.')[0]
-  if (!root) return
+  const roots = [...new Set(scopes.flatMap((s) => (s ? [s.split('.')[0]] : [])))].filter(
+    (root): root is string => !!root,
+  )
+  if (!roots.length) return
 
   const locale = normalizeLocale(currentLocale())
   const targets = locale === 'en' ? ['en'] : ['en', locale]
-  await Promise.all(targets.map((target) => loadInto(target, root)))
+  await Promise.all(roots.flatMap((root) => targets.map((target) => loadInto(target, root))))
 }
