@@ -814,7 +814,7 @@ northside =
         ,
           ( "Train Station"
           , "The handsome salesman has a suitcase full of goods for sale on the train platform. With a wink and a smile, Ryan Dean offers you a bargain. You may buy one common item for half price (rounded up). If you don't buy anything, another traveler agrees that the salesman doesn't seem to be quite on the level; gain one ally."
-          , BuyFromDisplay (Just "Common") HalfPrice (Just 1) NoEffect
+          , BuyFromDisplay (Just "Common") HalfPrice (Just 1) (BoughtOrNot NoEffect ally)
           )
         ]
       )

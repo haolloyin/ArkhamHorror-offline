@@ -2279,7 +2279,15 @@ refillDisplay = do
 buyPrompt :: EffectCtx -> Maybe Trait -> Pricing -> Maybe Int -> Effect -> Int -> GameM ()
 buyPrompt ctx mtrait pricing limit ifBought bought = do
   let iid = ctx.investigator
-      finish = if bought > 0 then [ResolveEffect ctx ifBought] else [CycleDisplay iid 2]
+      -- a card may pay for walking away as well as for buying, and only here is
+      -- there anything that knows which happened
+      (ifB, ifNot) = case ifBought of
+        BoughtOrNot onBuy onDecline -> (onBuy, onDecline)
+        e -> (e, NoEffect)
+      finish =
+        if bought > 0
+          then [ResolveEffect ctx ifB]
+          else [ResolveEffect ctx ifNot, CycleDisplay iid 2]
   markup <- displayMarkup iid
   display <- use (#decks . #display)
   priced <- fmap catMaybes $ for display \cid -> do
