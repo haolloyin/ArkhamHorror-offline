@@ -12,9 +12,9 @@ prophesy :: SkillCard Prophesy
 prophesy = skill Prophesy Cards.prophesy
 
 instance HasModifiersFor Prophesy where
-  getModifiersFor (Prophesy attrs) = do
+  getCardModifiers _ = do
     doom <- getDoomCount
-    addSkillIconsWhen attrs (doom >= 3) (#wild : [#wild | doom >= 6])
+    cardSkillIconsWhen (doom >= 3) (#wild : [#wild | doom >= 6])
 
 instance RunMessage Prophesy where
   runMessage msg (Prophesy attrs) = Prophesy <$> runMessage msg attrs

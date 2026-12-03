@@ -13,12 +13,12 @@ riseToTheOccasion3 :: SkillCard RiseToTheOccasion3
 riseToTheOccasion3 = skill RiseToTheOccasion3 Cards.riseToTheOccasion3
 
 instance HasModifiersFor RiseToTheOccasion3 where
-  getModifiersFor (RiseToTheOccasion3 attrs) = do
-    whenJustM getSkillTest \skillTest -> do
-      base <- getSkillTestBaseSkillForSkillTest attrs.owner skillTest
-      difficulty <- getModifiedSkillTestDifficulty skillTest
-      let n = max 0 (min 3 (difficulty - base))
-      addSkillIcons attrs $ replicate n #wild
+  getCardModifiers (RiseToTheOccasion3 attrs) = cardModifiersMaybe do
+    skillTest <- MaybeT getSkillTest
+    base <- getSkillTestBaseSkillForSkillTest attrs.owner skillTest
+    difficulty <- getModifiedSkillTestDifficulty skillTest
+    let n = max 0 (min 3 (difficulty - base))
+    cardSkillIcons $ replicate n #wild
 
 instance RunMessage RiseToTheOccasion3 where
   runMessage msg (RiseToTheOccasion3 attrs) =

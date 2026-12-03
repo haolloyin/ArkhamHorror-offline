@@ -1,6 +1,6 @@
 module Arkham.Skill.Cards.KnowTheScene (knowTheScene) where
 
-import Arkham.Helpers.Modifiers (ModifierType (..), maybeModified_)
+import Arkham.Helpers.Modifiers (ModifierType (..))
 import Arkham.Helpers.SkillTest (getSkillTestAction)
 import Arkham.Skill.Cards qualified as Cards
 import Arkham.Skill.Import.Lifted
@@ -13,7 +13,7 @@ knowTheScene :: SkillCard KnowTheScene
 knowTheScene = skill KnowTheScene Cards.knowTheScene
 
 instance HasModifiersFor KnowTheScene where
-  getModifiersFor (KnowTheScene a) = maybeModified_ a a.cardId do
+  getCardModifiers _ = cardModifiersMaybe do
     mAction <- lift getSkillTestAction
     guard $ mAction `elem` [Just #investigate, Just #parley]
     pure [AddSkillIcons [#wild, #wild]]

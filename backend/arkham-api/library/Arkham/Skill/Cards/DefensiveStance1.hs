@@ -13,10 +13,10 @@ defensiveStance1 :: SkillCard DefensiveStance1
 defensiveStance1 = skill DefensiveStance1 Cards.defensiveStance1
 
 instance HasModifiersFor DefensiveStance1 where
-  getModifiersFor (DefensiveStance1 a) = do
+  getCardModifiers (DefensiveStance1 a) = do
     agility <- field InvestigatorAgility a.owner
     combat <- field InvestigatorCombat a.owner
-    addSkillIcons a $ replicate combat #agility <> replicate agility #combat
+    cardSkillIcons $ replicate combat #agility <> replicate agility #combat
 
 instance RunMessage DefensiveStance1 where
   runMessage msg (DefensiveStance1 attrs) = DefensiveStance1 <$> runMessage msg attrs

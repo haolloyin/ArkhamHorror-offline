@@ -12,9 +12,9 @@ ableBodied :: SkillCard AbleBodied
 ableBodied = skill AbleBodied Cards.ableBodied
 
 instance HasModifiersFor AbleBodied where
-  getModifiersFor (AbleBodied a) = do
+  getCardModifiers (AbleBodied a) = do
     itemAssets <- selectCount $ #item <> assetControlledBy a.owner
-    addSkillIconsWhen a (itemAssets <= 2)
+    cardSkillIconsWhen (itemAssets <= 2)
       $ if itemAssets <= 1
         then [#combat, #combat, #agility, #agility]
         else [#combat, #agility]

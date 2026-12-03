@@ -12,9 +12,9 @@ notWithoutAFight :: SkillCard NotWithoutAFight
 notWithoutAFight = skill NotWithoutAFight Cards.notWithoutAFight
 
 instance HasModifiersFor NotWithoutAFight where
-  getModifiersFor (NotWithoutAFight attrs) = do
+  getCardModifiers (NotWithoutAFight attrs) = do
     n <- selectCount $ EnemyIsEngagedWith $ InvestigatorWithId attrs.owner
-    addSkillIcons attrs $ cycleN n [#willpower, #combat, #agility]
+    cardSkillIcons $ cycleN n [#willpower, #combat, #agility]
 
 instance RunMessage NotWithoutAFight where
   runMessage msg (NotWithoutAFight attrs) = NotWithoutAFight <$> runMessage msg attrs

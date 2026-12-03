@@ -15,16 +15,17 @@ indomitable3 :: SkillCard Indomitable3
 indomitable3 = skill Indomitable3 Cards.indomitable3
 
 instance HasModifiersFor Indomitable3 where
-  getModifiersFor (Indomitable3 a) = do
+  getCardModifiers (Indomitable3 a) = do
     location <- getJustLocation a.owner
     investigators <- select $ investigatorAt location
-    enemyAttackedThisRound <- anyM
-      ( \iid -> do
-          enemies <- getHistoryField #round iid HistoryEnemiesAttackedBy
-          pure $ not $ null enemies
-      )
-      investigators
-    addSkillIconsWhen a enemyAttackedThisRound [#wild, #wild, #wild]
+    enemyAttackedThisRound <-
+      anyM
+        ( \iid -> do
+            enemies <- getHistoryField #round iid HistoryEnemiesAttackedBy
+            pure $ not $ null enemies
+        )
+        investigators
+    cardSkillIconsWhen enemyAttackedThisRound [#wild, #wild, #wild]
 
 instance RunMessage Indomitable3 where
   runMessage msg (Indomitable3 attrs) = Indomitable3 <$> runMessage msg attrs

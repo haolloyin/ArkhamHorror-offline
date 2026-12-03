@@ -12,9 +12,9 @@ leadership2 :: SkillCard Leadership2
 leadership2 = skill Leadership2 Cards.leadership2
 
 instance HasModifiersFor Leadership2 where
-  getModifiersFor (Leadership2 attrs) = do
-    withSkillTestInvestigator \iid ->
-      addSkillIconsWhen attrs (attrs.owner /= iid) [#willpower, #wild]
+  getCardModifiers (Leadership2 attrs) = cardModifiersMaybe do
+    iid <- MaybeT getSkillTestInvestigator
+    cardSkillIconsWhen (attrs.owner /= iid) [#willpower, #wild]
 
 instance RunMessage Leadership2 where
   runMessage msg s@(Leadership2 attrs) = runQueueT $ case msg of

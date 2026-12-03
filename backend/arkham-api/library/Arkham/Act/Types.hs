@@ -290,6 +290,7 @@ instance HasAbilities Act where
 
 instance HasModifiersFor Act where
   getModifiersFor (Act a) = getModifiersFor a
+  getCardModifiers (Act a) = getCardModifiers a
 
 instance Entity Act where
   type EntityId Act = ActId

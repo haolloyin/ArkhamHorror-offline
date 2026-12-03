@@ -13,9 +13,9 @@ cunning :: SkillCard Cunning
 cunning = skill Cunning Cards.cunning
 
 instance HasModifiersFor Cunning where
-  getModifiersFor (Cunning attrs) = do
+  getCardModifiers (Cunning attrs) = do
     resources <- field InvestigatorResources attrs.owner
-    addSkillIconsWhen attrs (resources >= 5)
+    cardSkillIconsWhen (resources >= 5)
       $ if resources >= 10
         then [#intellect, #intellect, #agility, #agility]
         else [#intellect, #agility]

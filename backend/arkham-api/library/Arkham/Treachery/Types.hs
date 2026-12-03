@@ -328,6 +328,9 @@ instance HasAbilities Treachery where
 instance HasModifiersFor Treachery where
   getModifiersFor t@(Treachery a) = unless t.placement.outOfGame $ getModifiersFor a
 
+  -- no placement guard: a card out of play has no placement, which is the point
+  getCardModifiers (Treachery a) = getCardModifiers a
+
 instance HasCardCode Treachery where
   toCardCode = toCardCode . toAttrs
 

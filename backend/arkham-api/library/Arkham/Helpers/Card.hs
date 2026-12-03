@@ -11,6 +11,7 @@ import Arkham.Card
 import Arkham.ChaosBag.Base (chaosBagChaosTokens)
 import Arkham.Classes.Entity
 import Arkham.Classes.HasGame
+import Arkham.Classes.HasModifiersFor (getCardModifiers)
 import Arkham.Classes.Query
 import Arkham.Deck
 import Arkham.Enemy.Types
@@ -33,6 +34,7 @@ import Arkham.Message
 import Arkham.Name
 import Arkham.Projection
 import Arkham.Scenario.Types (Field (..))
+import {-# SOURCE #-} Arkham.Skill (createSkill)
 import Arkham.SkillType
 import Arkham.Source
 import Arkham.Target
@@ -145,9 +147,32 @@ findJustCard cardPred = fromJustNote "invalid card" <$> findCard cardPred
 findUniqueCard :: HasGame m => CardDef -> m Card
 findUniqueCard def = findJustCard (`cardMatch` (cardIs def <> CardIsUnique))
 
+{- | The modifiers a card applies to itself, read off the card.
+
+'getCardModifiers' needs neither an entity nor a zone, so this answers for a
+card in hand, in a deck being searched, under an asset or sitting on a skill
+test alike -- everywhere a stand-in entity previously had to be preloaded for
+the card's own printed arithmetic to exist at all (#5777, #6120). The entity
+built here is thrown away: it never reaches the queue, 'getAbilities' or
+@gameModifiers@.
+-}
+cardOwnModifiers :: HasGame m => Card -> m [ModifierType]
+cardOwnModifiers c = case toCardType c of
+  SkillType -> do
+    -- Needs a seat to compute against, since an implementation may read its
+    -- owner's hand or stats. With neither an owner nor an active investigator
+    -- the printed icons stand: this runs on the commit-check path, which is no
+    -- place to throw.
+    mOwner <- maybe (selectOne ActiveInvestigator) (pure . Just) c.owner
+    maybe (pure []) (\iid -> getCardModifiers $ createSkill c iid (unsafeFromCardId c.id)) mOwner
+  _ -> pure []
+
 iconsForCard :: HasGame m => Card -> m [SkillIcon]
 iconsForCard c@(PlayerCard MkPlayerCard {..}) = do
-  mods <- getModifiers (CardIdTarget pcId)
+  -- The card's own modifiers go last so 'foldr' applies them innermost, against
+  -- the printed icons, and anything granted from outside layers on top of the
+  -- result: a wild handed to a spent Take the Initiative still counts.
+  mods <- (<>) <$> getModifiers (CardIdTarget pcId) <*> cardOwnModifiers c
   let wildReplace = if ReplaceAllSkillIconsWithWild `elem` mods then const #wild else id
   pure
     $ map wildReplace

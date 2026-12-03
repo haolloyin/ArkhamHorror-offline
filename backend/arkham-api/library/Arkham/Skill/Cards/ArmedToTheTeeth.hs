@@ -13,12 +13,13 @@ armedToTheTeeth :: SkillCard ArmedToTheTeeth
 armedToTheTeeth = skill ArmedToTheTeeth Cards.armedToTheTeeth
 
 instance HasModifiersFor ArmedToTheTeeth where
-  getModifiersFor (ArmedToTheTeeth a) = do
-    onItem <- isJust <$> runMaybeT do
-      src <- MaybeT getSkillTestSource
-      aid <- hoistMaybe src.asset
-      guardM $ lift $ aid <=~> (#item <> assetControlledBy a.owner)
-    addSkillIconsWhen a onItem [#wild, #wild]
+  getCardModifiers (ArmedToTheTeeth a) = do
+    onItem <-
+      isJust <$> runMaybeT do
+        src <- MaybeT getSkillTestSource
+        aid <- hoistMaybe src.asset
+        guardM $ lift $ aid <=~> (#item <> assetControlledBy a.owner)
+    cardSkillIconsWhen onItem [#wild, #wild]
 
 instance RunMessage ArmedToTheTeeth where
   runMessage msg (ArmedToTheTeeth attrs) = ArmedToTheTeeth <$> runMessage msg attrs

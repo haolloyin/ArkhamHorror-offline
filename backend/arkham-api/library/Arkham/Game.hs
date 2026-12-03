@@ -6455,6 +6455,12 @@ instance HasChaosTokenValue () where
 instance HasChaosTokenValue InvestigatorId where
   getChaosTokenValue iid token = getChaosTokenValue iid token <=< getInvestigator
 
+{- | The preload pass, via 'preloadModifiers'.
+
+Deliberately does NOT forward 'getCardModifiers'. That half is read on demand by
+'Arkham.Helpers.Card.cardOwnModifiers' for every card, in play or not; collecting
+it here as well would have 'iconsForCard' count it twice.
+-}
 instance HasModifiersFor Entities where
   getModifiersFor e = do
     traverse_ getModifiersFor (e ^. enemiesL)

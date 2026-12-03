@@ -19,7 +19,7 @@ expeditiousRetreat1 :: SkillCard ExpeditiousRetreat1
 expeditiousRetreat1 = skill ExpeditiousRetreat1 Cards.expeditiousRetreat1
 
 instance HasModifiersFor ExpeditiousRetreat1 where
-  getModifiersFor (ExpeditiousRetreat1 a) = maybeModified_ a a.cardId do
+  getCardModifiers _ = cardModifiersMaybe do
     guardM isBasicEvade
     pure [AddSkillIcons [#agility, #agility]]
 

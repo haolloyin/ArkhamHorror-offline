@@ -14,9 +14,9 @@ calculatedRisk :: SkillCard CalculatedRisk
 calculatedRisk = skill CalculatedRisk Cards.calculatedRisk
 
 instance HasModifiersFor CalculatedRisk where
-  getModifiersFor (CalculatedRisk attrs) = do
+  getCardModifiers (CalculatedRisk attrs) = do
     n <- fieldMap InvestigatorActionsTaken length attrs.owner
-    addSkillIcons attrs $ replicate (n + 1) #wild
+    cardSkillIcons $ replicate (n + 1) #wild
 
 instance RunMessage CalculatedRisk where
   runMessage msg (CalculatedRisk attrs) = runQueueT $ case msg of

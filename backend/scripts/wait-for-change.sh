@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# Block until a .hs file under the given trees is modified or added, then exit 0.
-# Ctrl-C exits non-zero so the caller's loop can stop.
+# Block until a Haskell source file under the given trees is modified or added,
+# then exit 0. Ctrl-C exits non-zero so the caller's loop can stop.
 #
 # This replaces `entr -d` in the watch loops. entr opens a descriptor per watched
 # file plus one per containing directory, and macOS caps a process at OPEN_MAX
@@ -27,7 +27,12 @@ trap 'rm -f "$stamp"' EXIT
 
 while :; do
   sleep 1
-  if [ -n "$(find "$@" -name '*.hs' -newer "$stamp" -print -quit 2>/dev/null)" ]; then
+  # .hs-boot as well as .hs: `*.hs` does not match `Foo.hs-boot`, so without this
+  # an edit to any of the tree's boot files never woke the loop. A broken boot
+  # file then looked exactly like "the api server keeps dying" -- the build fails,
+  # so `stack build --exec` never launches arkham-api, and fixing the boot file
+  # could not trigger the rebuild that would pick the fix up (#6120).
+  if [ -n "$(find "$@" \( -name '*.hs' -o -name '*.hs-boot' \) -newer "$stamp" -print -quit 2>/dev/null)" ]; then
     exit 0
   fi
 done

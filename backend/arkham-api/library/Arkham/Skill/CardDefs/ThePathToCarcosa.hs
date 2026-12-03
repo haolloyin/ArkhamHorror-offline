@@ -88,7 +88,6 @@ notWithoutAFight =
   (skill "03272" "\"Not without a fight!\"" [#willpower, #combat, #agility] Survivor)
     { cdCardTraits = setFromList [Innate]
     , cdCommitRestrictions = [SelfCanCommitWhen $ InvestigatorEngagedWith AnyEnemy]
-    , cdOutOfPlayEffects = [PendingCommitEffect]
     }
 
 sealOfTheElderSign5 :: CardDef

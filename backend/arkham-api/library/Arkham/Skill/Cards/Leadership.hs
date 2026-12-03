@@ -12,9 +12,9 @@ leadership :: SkillCard Leadership
 leadership = skill Leadership Cards.leadership
 
 instance HasModifiersFor Leadership where
-  getModifiersFor (Leadership attrs) = do
-    withSkillTestInvestigator \iid -> do
-      addSkillIconsWhen attrs (attrs.owner /= iid) [#willpower, #wild]
+  getCardModifiers (Leadership attrs) = cardModifiersMaybe do
+    iid <- MaybeT getSkillTestInvestigator
+    cardSkillIconsWhen (attrs.owner /= iid) [#willpower, #wild]
 
 instance RunMessage Leadership where
   runMessage msg (Leadership attrs) = Leadership <$> runMessage msg attrs

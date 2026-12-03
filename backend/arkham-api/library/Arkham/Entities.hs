@@ -182,6 +182,7 @@ instance Sourceable SomeEntity where
 
 instance HasModifiersFor SomeEntity where
   getModifiersFor (SomeEntity e) = getModifiersFor e
+  getCardModifiers (SomeEntity e) = getCardModifiers e
 
 overEntities :: Monoid a => (SomeEntity -> a) -> Entities -> a
 overEntities f e = runIdentity $ overEntitiesM (Identity . f) e

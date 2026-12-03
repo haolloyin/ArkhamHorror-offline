@@ -15,12 +15,14 @@ newtype TakeTheInitiative = TakeTheInitiative SkillAttrs
 takeTheInitiative :: SkillCard TakeTheInitiative
 takeTheInitiative = skill TakeTheInitiative Cards.takeTheInitiative
 
+-- Read off the card, so the icons are right wherever it is looked at: in hand,
+-- on the test, or found in a deck by a search-and-commit effect (#6120).
 instance HasModifiersFor TakeTheInitiative where
-  getModifiersFor (TakeTheInitiative a) = do
+  getCardModifiers _ = do
     -- we want to include investigators that were eliminated
     histories <- traverse (getHistory PhaseHistory) =<< select Anyone
     let total = sum $ map historyActionsCompleted histories
-    modifySelf a.cardId [RemoveSkillIcons $ replicate (min 3 total) WildIcon | total > 0]
+    pure [RemoveSkillIcons $ replicate (min 3 total) WildIcon | total > 0]
 
 instance RunMessage TakeTheInitiative where
   runMessage msg (TakeTheInitiative attrs) =

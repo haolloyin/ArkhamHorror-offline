@@ -13,10 +13,10 @@ dauntlessSpirit1 :: SkillCard DauntlessSpirit1
 dauntlessSpirit1 = skill DauntlessSpirit1 Cards.dauntlessSpirit1
 
 instance HasModifiersFor DauntlessSpirit1 where
-  getModifiersFor (DauntlessSpirit1 a) = do
+  getCardModifiers (DauntlessSpirit1 a) = do
     willpower <- field InvestigatorWillpower a.owner
     combat <- field InvestigatorCombat a.owner
-    addSkillIcons a $ replicate combat #willpower <> replicate willpower #combat
+    cardSkillIcons $ replicate combat #willpower <> replicate willpower #combat
 
 instance RunMessage DauntlessSpirit1 where
   runMessage msg (DauntlessSpirit1 attrs) = DauntlessSpirit1 <$> runMessage msg attrs

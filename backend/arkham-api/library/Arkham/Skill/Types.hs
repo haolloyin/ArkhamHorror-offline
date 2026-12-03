@@ -82,7 +82,8 @@ instance Typeable a => Data (Field Skill a) where
   dataTypeOf _ = error "dataTypeOf(Skill)"
 
 {- | Named for reading, the way every other entity's fields are: an expression
-that asks a skill where it is sits beside one that asks an asset. -}
+that asks a skill where it is sits beside one that asks an asset.
+-}
 instance FromJSON (SomeField Skill) where
   parseJSON = withText "Field Skill" \case
     "SkillTraits" -> pure $ SomeField SkillTraits
@@ -298,6 +299,9 @@ instance HasModifiersFor Skill where
     OutOfPlay _ -> pure ()
     OutOfGame _ -> pure ()
     _ -> getModifiersFor a
+
+  -- no placement guard: a card out of play has no placement, which is the point
+  getCardModifiers (Skill a) = getCardModifiers a
 
 instance Entity Skill where
   type EntityId Skill = SkillId

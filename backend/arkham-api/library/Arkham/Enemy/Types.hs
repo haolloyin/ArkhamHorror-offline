@@ -457,6 +457,9 @@ instance HasModifiersFor Enemy where
   getModifiersFor e@(Enemy a) =
     unless (attr enemyDefeated a || e.placement.outOfGame) $ getModifiersFor a
 
+  -- no placement guard: a card out of play has no placement, which is the point
+  getCardModifiers (Enemy a) = getCardModifiers a
+
 instance Entity Enemy where
   type EntityId Enemy = EnemyId
   type EntityAttrs Enemy = EnemyAttrs

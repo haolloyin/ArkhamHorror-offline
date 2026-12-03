@@ -47,7 +47,6 @@ calculatedRisk =
     { cdCardTraits = setFromList [Gambit, Fated]
     , cdCommitRestrictions = [OnlyYourTest, OnlyTestDuringYourTurn, MaxOnePerTest]
     , cdCommitTrigger = True
-    , cdOutOfPlayEffects = [PendingCommitEffect]
     }
 
 ghastlyPossession1 :: CardDef

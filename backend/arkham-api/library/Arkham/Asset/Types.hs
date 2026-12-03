@@ -109,6 +109,9 @@ instance HasAbilities Asset where
 instance HasModifiersFor Asset where
   getModifiersFor x@(Asset a) = unless x.placement.outOfGame $ getModifiersFor a
 
+  -- no placement guard: a card out of play has no placement, which is the point
+  getCardModifiers (Asset a) = getCardModifiers a
+
 instance Entity Asset where
   type EntityId Asset = AssetId
   type EntityAttrs Asset = AssetAttrs

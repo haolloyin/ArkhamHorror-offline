@@ -1,6 +1,6 @@
 module Arkham.Skill.Cards.WellDressed (wellDressed) where
 
-import Arkham.Helpers.Modifiers (ModifierType (..), maybeModified_)
+import Arkham.Helpers.Modifiers (ModifierType (..))
 import Arkham.Helpers.SkillTest (isParley)
 import Arkham.Skill.Cards qualified as Cards
 import Arkham.Skill.Import.Lifted
@@ -13,7 +13,7 @@ wellDressed :: SkillCard WellDressed
 wellDressed = skill WellDressed Cards.wellDressed
 
 instance HasModifiersFor WellDressed where
-  getModifiersFor (WellDressed attrs) = maybeModified_ attrs attrs.cardId do
+  getCardModifiers _ = cardModifiersMaybe do
     liftGuardM isParley
     pure [AddSkillIcons [#wild, #wild, #wild]]
 

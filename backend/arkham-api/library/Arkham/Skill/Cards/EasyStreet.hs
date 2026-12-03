@@ -13,10 +13,10 @@ easyStreet :: SkillCard EasyStreet
 easyStreet = skill EasyStreet Cards.easyStreet
 
 instance HasModifiersFor EasyStreet where
-  getModifiersFor (EasyStreet attrs) = do
+  getCardModifiers (EasyStreet attrs) = do
     resources <- field InvestigatorResources attrs.owner
     let wilds = min 3 (resources `div` 3)
-    addSkillIconsWhen attrs (wilds > 0) (replicate wilds #wild)
+    cardSkillIconsWhen (wilds > 0) (replicate wilds #wild)
 
 instance RunMessage EasyStreet where
   runMessage msg (EasyStreet attrs) = EasyStreet <$> runMessage msg attrs

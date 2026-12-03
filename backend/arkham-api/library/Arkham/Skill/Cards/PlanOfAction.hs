@@ -13,9 +13,9 @@ planOfAction :: SkillCard PlanOfAction
 planOfAction = skill PlanOfAction Cards.planOfAction
 
 instance HasModifiersFor PlanOfAction where
-  getModifiersFor (PlanOfAction attrs) = do
+  getCardModifiers _ = do
     n <- length <$> selectAgg id InvestigatorActionsTaken TurnInvestigator
-    addSkillIcons attrs
+    cardSkillIcons
       $ (guard (n == 0) *> [#willpower, #agility])
       <> (guard (n >= 2) *> [#combat, #intellect])
 
@@ -23,7 +23,7 @@ instance RunMessage PlanOfAction where
   runMessage msg s@(PlanOfAction attrs) = runQueueT $ case msg of
     PassedSkillTest iid _ _ (SkillTarget sid) _ _ | sid == toId attrs -> do
       n <- length <$> selectAgg id InvestigatorActionsTaken TurnInvestigator
-      when (n >= 0 && n < 2) do 
+      when (n >= 0 && n < 2) do
         skillTestCardOption attrs $ drawCards iid attrs 1
       pure s
     _ -> PlanOfAction <$> liftRunMessage msg attrs
