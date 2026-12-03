@@ -3005,12 +3005,15 @@ runGameMessage msg g = case msg of
   RemoveFromGame (AssetTarget aid) -> do
     fieldMay AssetCard aid >>= \case
       Nothing -> pure g
-      Just card ->
+      Just card -> do
+        -- `fieldMay` still answers from `gameActionRemovedEntities` after the asset is
+        -- gone, so a repeat removal appended the same card again. #6119
+        let alreadyRemoved = any ((== toCardId card) . toCardId) (g ^. removedFromPlayL)
         runMessage
           (RemoveAsset aid)
           ( g
               & removedFromPlayL
-              %~ (card :)
+              %~ (if alreadyRemoved then id else (card :))
               & entitiesL
               . assetsL
               . ix aid
