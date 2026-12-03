@@ -35,7 +35,14 @@ runEngine = go maxSteps
     | g.status /= InProgress = Right g
     | otherwise = case g.queue of
         [] -> Right g
-        (m : ms) -> go (fuel - 1) (execState (runMessage m) g {queue = ms})
+        {- Each message is run against a queue of its own, with the messages still
+        waiting put back behind whatever it queued. 'push' prepends either way; it
+        is 'pushEnd' that needs this, so that "behind what this message set going"
+        does not mean "behind the rest of the scenario", which a round never
+        reaches. The guard leaves the two game-over handlers their outright clear. -}
+        (m : ms) ->
+          let g' = execState (runMessage m) g {queue = []}
+           in go (fuel - 1) g' {queue = if g'.status == InProgress then g'.queue <> ms else []}
 
 answer :: PlayerId -> Int -> Game -> Either EngineError Game
 answer pid idx g = do
