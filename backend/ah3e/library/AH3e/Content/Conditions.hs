@@ -21,7 +21,7 @@ condition code name (frontName, frontText) (backName, backText) backIsCondition 
     code
     name
     CoreSet
-    1
+    (inBox code)
     ( ConditionCard
         ConditionDef
           { front = ConditionFace frontName frontText
@@ -30,6 +30,19 @@ condition code name (frontName, frontText) (backName, backText) backIsCondition 
           , hiddenBack
           }
     )
+
+{- | How many of a condition the box holds. One card is not the whole supply of a
+condition every investigator may be under at once: the core set's twelve condition
+cards are six Blessed / Cursed and its six dark pacts, and Secrets of the Order's
+six are all Driven / Fatigued. A card that shares a front with others is told apart
+by its back, so each back is its own code and its own single card — which is why
+Under Dark Waves' eight are six TAINTED and two more pacts, one apiece.
+-}
+inBox :: CardCode -> Int
+inBox = \case
+  "blessed" -> 6
+  "driven" -> 6
+  _ -> 1
 
 darkPactFront :: (ConditionName, Text)
 darkPactFront =
