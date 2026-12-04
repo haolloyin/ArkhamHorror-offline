@@ -1,13 +1,17 @@
 <script lang="ts" setup>
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { achievementCatalog, achievementChecklists, achievementEntryScope, achievementSections, type AchievementEntry, type AchievementPart } from '@/arkham/achievements'
+import { achievementCatalog, achievementChecklists, achievementEntryScope, achievementSections, standaloneAchievementEntries, type AchievementEntry, type AchievementPart } from '@/arkham/achievements'
 import type { Achievement } from '@/arkham/types/Achievement'
 
 const props = defineProps<{
   achievements: Achievement[]
   userAchievements?: Achievement[]
   campaignId?: string
+  /* The scenario in play, for a standalone game. There is no campaign to filter
+   * the catalog by there, so the Standalone-Mode entries are keyed by scenario
+   * instead (#6127). Ignored whenever `campaignId` is set. */
+  standaloneScenarioId?: string
   // The mini-campaign being played, when the campaign has that split and only
   // one half is in play. Null means show every section (the full campaign, or
   // any campaign without a split).
@@ -19,9 +23,11 @@ const { t } = useI18n()
 // A mini-campaign only shows its own printed list; the other half's achievements
 // are unreachable in that game. The full interconnected campaign shows both.
 const entries = computed<AchievementEntry[]>(() =>
-  achievementCatalog.filter(
-    (entry) => entry.campaignId === props.campaignId && (!props.part || entry.part === props.part)
-  )
+  props.campaignId
+    ? achievementCatalog.filter(
+        (entry) => entry.campaignId === props.campaignId && (!props.part || entry.part === props.part)
+      )
+    : standaloneAchievementEntries(props.standaloneScenarioId)
 )
 
 // The Dream-Eaters prints one achievement list per mini-campaign. Every other

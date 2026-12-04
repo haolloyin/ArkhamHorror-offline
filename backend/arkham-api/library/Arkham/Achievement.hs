@@ -10,14 +10,16 @@ module Arkham.Achievement (
 
 import Arkham.Achievement.Types
 import Arkham.Campaign.Types (Campaign, campaignId)
+import Arkham.Card.CardCode (unCardCode)
 import Arkham.Classes.Entity (toAttrs)
 import Arkham.Classes.HasGame
 import Arkham.Classes.HasQueue
 import Arkham.Game.Base
 import Arkham.Game.Settings (settingsAchievementsEnabled)
-import Arkham.Id (InvestigatorId, unCampaignId)
+import Arkham.Id (InvestigatorId, unCampaignId, unScenarioId)
 import Arkham.Message
 import Arkham.Prelude
+import Arkham.Scenario.Types (scenarioId)
 import Arkham.Target
 import Data.Aeson.Key qualified as Key
 
@@ -34,18 +36,39 @@ currentCampaignId :: HasGame m => m (Maybe Text)
 currentCampaignId =
   fmap (unCampaignId . campaignId . toAttrs) . currentCampaign . gameMode <$> getGame
 
-{- | Push the earn if achievements are enabled for this game and the current
-campaign matches the achievement's list (e.g. Return to NOTZ only). The API
-layer additionally dedupes against already-earned rows, so re-fires are safe.
+{- | Whether this game may earn this achievement at all: tracking is on, and
+either the campaign in play carries the achievement's list, or there is NO
+campaign and the scenario in play is one the achievement names
+('achievementStandaloneScenarios'). Standalone Mode has no campaign entity, so
+without the second branch a standalone-only achievement can never be earned
+(#6127).
+
+Every earn and progress report below goes through this, so the two branches
+cannot drift apart.
+-}
+achievementEligible :: HasGame m => Achievement -> m Bool
+achievementEligible achievement = do
+  g <- getGame
+  let mode = gameMode g
+  let byCampaign = case currentCampaign mode of
+        Just c -> unCampaignId (campaignId (toAttrs c)) `elem` achievementCampaigns achievement
+        Nothing -> False
+  let byScenario = case mode of
+        That s ->
+          unCardCode (unScenarioId (scenarioId (toAttrs s)))
+            `elem` achievementStandaloneScenarios achievement
+        _ -> False
+  pure $ settingsAchievementsEnabled (gameSettings g) && (byCampaign || byScenario)
+
+{- | Push the earn if 'achievementEligible'. The API layer additionally dedupes
+against already-earned rows, so re-fires are safe.
 -}
 earnAchievement :: (HasGame m, HasQueue Message m) => Achievement -> m ()
 earnAchievement achievement = do
-  enabled <- settingsAchievementsEnabled . gameSettings <$> getGame
-  mCampaignId <- currentCampaignId
   -- Priority: earns often coincide with act advances / resolutions whose
   -- handlers clearQueue; a priority message is popped next regardless of
   -- queue position, so it is consumed before any clear can eat it.
-  when (enabled && maybe False (`elem` achievementCampaigns achievement) mCampaignId)
+  whenM (achievementEligible achievement)
     $ push
     $ Priority
     $ EarnAchievement achievement
@@ -56,10 +79,8 @@ investigator to its player row and inserts only that one.
 -}
 earnAchievementBy
   :: (HasGame m, HasQueue Message m) => InvestigatorId -> Achievement -> m ()
-earnAchievementBy iid achievement = do
-  enabled <- settingsAchievementsEnabled . gameSettings <$> getGame
-  mCampaignId <- currentCampaignId
-  when (enabled && maybe False (`elem` achievementCampaigns achievement) mCampaignId)
+earnAchievementBy iid achievement =
+  whenM (achievementEligible achievement)
     $ push
     $ Priority
     $ EarnAchievementBy iid achievement
@@ -73,19 +94,17 @@ progress row and awards the earn once the checklist is complete.
 -- | Report checklist items for a single investigator's player only.
 achievementProgressBy
   :: (HasGame m, HasQueue Message m) => InvestigatorId -> Achievement -> [Text] -> m ()
-achievementProgressBy iid achievement items = do
-  enabled <- settingsAchievementsEnabled . gameSettings <$> getGame
-  mCampaignId <- currentCampaignId
-  when (enabled && notNull items && maybe False (`elem` achievementCampaigns achievement) mCampaignId)
+achievementProgressBy iid achievement items =
+  when (notNull items)
+    $ whenM (achievementEligible achievement)
     $ push
     $ Priority
     $ AchievementProgressBy iid achievement items
 
 achievementProgress :: (HasGame m, HasQueue Message m) => Achievement -> [Text] -> m ()
-achievementProgress achievement items = do
-  enabled <- settingsAchievementsEnabled . gameSettings <$> getGame
-  mCampaignId <- currentCampaignId
-  when (enabled && notNull items && maybe False (`elem` achievementCampaigns achievement) mCampaignId)
+achievementProgress achievement items =
+  when (notNull items)
+    $ whenM (achievementEligible achievement)
     $ push
     $ Priority
     $ AchievementProgress achievement items

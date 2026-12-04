@@ -6,7 +6,7 @@ import { chaosTokenImage, compareTokenFaces, type TokenFace } from '@/arkham/typ
 import type { Difficulty } from '@/arkham/types/Difficulty'
 import type { Scenario, Campaign } from '@/arkham/data'
 import type { GameMode, MultiplayerVariant, CampaignType } from '@/arkham/types/NewGame'
-import { ACHIEVEMENT_CAMPAIGN_IDS } from '@/arkham/achievements'
+import { ACHIEVEMENT_CAMPAIGN_IDS, scenarioHasStandaloneAchievements } from '@/arkham/achievements'
 import { ultimatumEntryScope } from '@/arkham/homebrewData'
 import { refractionTagsFor } from '@/arkham/refractions'
 import { useSettings } from '@/stores/settings'
@@ -280,15 +280,27 @@ const achievementsEnabled = defineModel<boolean>('achievementsEnabled', { requir
 
 const effectiveCampaignId = computed<string | null>(() => {
   if (props.gameMode !== 'Campaign') return null
-  // A standalone scenario creates a game with no campaign, and achievement
-  // detection is gated on the campaign, so nothing can be earned.
+  // A standalone scenario creates a game with no campaign, so the campaign gate
+  // never applies to it; `standaloneSupportsAchievements` answers for it instead.
   if (fullCampaign.value === 'Standalone') return null
   if (returnTo.value && props.selectedCampaignReturnTo?.id) return props.selectedCampaignReturnTo.id
   return props.chosenCampaignId
 })
 
+/* A standalone scenario with a Standalone-Mode achievement on its list (only
+ * The Twisted Hollow has one). Without this the toggle is never offered and the
+ * game is created with tracking off, so the achievement cannot be earned (#6127). */
+const standaloneSupportsAchievements = computed(
+  () =>
+    props.gameMode === 'Campaign'
+    && fullCampaign.value === 'Standalone'
+    && scenarioHasStandaloneAchievements(props.scenario?.id)
+)
+
 const supportsAchievements = computed(
-  () => !!effectiveCampaignId.value && ACHIEVEMENT_CAMPAIGN_IDS.includes(effectiveCampaignId.value)
+  () =>
+    standaloneSupportsAchievements.value
+    || (!!effectiveCampaignId.value && ACHIEVEMENT_CAMPAIGN_IDS.includes(effectiveCampaignId.value))
 )
 
 // --- Spectators ------------------------------------------------------------------

@@ -305,7 +305,17 @@ export type AchievementTag =
 // A homebrew campaign's achievement, tagged by its backend wire name.
 export type HomebrewAchievementTag = `:${string}:${string}`
 
-export type AchievementEntry = { tag: AchievementTag; campaignId: string; part?: AchievementPart }
+/* `standaloneScenarioIds`: the scenarios this achievement can be earned in with
+ * no campaign attached (Standalone Mode). Mirrors the backend's
+ * `achievementStandaloneScenarios`. Absent for all but one entry -- the printed
+ * lists are campaign lists -- and a standalone game has no campaign, so without
+ * it nothing gates tracking on or renders the entry (#6127). */
+export type AchievementEntry = {
+  tag: AchievementTag
+  campaignId: string
+  part?: AchievementPart
+  standaloneScenarioIds?: string[]
+}
 
 export type AchievementSection = { part: AchievementPart | null; entries: AchievementEntry[] }
 
@@ -659,7 +669,8 @@ export const achievementCatalog: AchievementEntry[] = [
   { tag: 'SettlingTheScore', campaignId: '10' },
   { tag: 'HereCrabbyCrabby', campaignId: '10' },
   { tag: 'ADifferentKindOfStingOps', campaignId: '10' },
-  { tag: 'WaitTheresNoShroudedShrine', campaignId: '10' },
+  // The only Standalone-Mode achievement: The Twisted Hollow at Darkness 10+.
+  { tag: 'WaitTheresNoShroudedShrine', campaignId: '10', standaloneScenarioIds: ['10605'] },
   { tag: 'BearNecessities', campaignId: '10' },
   { tag: 'LetsDoTheTimeWarp', campaignId: '10' },
   { tag: 'OblivionShmoblivion', campaignId: '10' },
@@ -681,4 +692,24 @@ for (const list of homebrewAchievementLists) {
     achievementCatalog.push({ tag, campaignId: list.campaign })
     if (entry.items) achievementChecklists[tag] = entry.items
   }
+}
+
+/* Standalone Mode. A standalone game has no campaign, so `campaignId` cannot
+ * answer "can anything be earned here?" -- `standaloneScenarioIds` does.
+ *
+ * The engine serialises scenario ids with the JSON `c` prefix ("c10605") while
+ * data/*.json stores them bare ("10605"), so normalise both ends the way the
+ * rest of the app does. */
+const bareScenarioId = (id: string) => id.replace(/^c/, '')
+
+// Entries earnable in a standalone game of this scenario, in catalog order.
+export function standaloneAchievementEntries(scenarioId: string | null | undefined): AchievementEntry[] {
+  if (!scenarioId) return []
+  const id = bareScenarioId(scenarioId)
+  return achievementCatalog.filter((entry) => (entry.standaloneScenarioIds ?? []).includes(id))
+}
+
+// Whether a standalone game of this scenario can earn anything at all.
+export function scenarioHasStandaloneAchievements(scenarioId: string | null | undefined): boolean {
+  return standaloneAchievementEntries(scenarioId).length > 0
 }

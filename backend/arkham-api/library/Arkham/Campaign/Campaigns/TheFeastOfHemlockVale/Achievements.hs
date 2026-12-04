@@ -64,7 +64,7 @@ import Arkham.Matcher hiding (EncounterCardSource)
 import Arkham.Message
 import Arkham.Prelude
 import Arkham.Projection
-import Arkham.Scenario.Types (Field (ScenarioTokens, ScenarioVictoryDisplay))
+import Arkham.Scenario.Types (Field (ScenarioVictoryDisplay))
 import Arkham.Source
 import Arkham.Target
 import Arkham.Token
@@ -247,13 +247,12 @@ runHemlockValeAchievements msg = whenEligibleCampaign $ case msg of
     whenScenarioIs theSilentHeathId do
       unlessM (storedFlag broodQueenSpawnedKey) $ earn ADifferentKindOfStingOps
 
-    {- "Wait, There's No Shrouded Shrine?": survive The Twisted Hollow in Standalone
-    Mode at Darkness Level 10 or more. Standalone is the mode with no campaign
-    attached, which is exactly when the achievement setting still applies.
-    -}
-    whenScenarioIs theTwistedHollowId do
-      darkness <- scenarioFieldMap ScenarioTokens (countTokens DarknessLevel)
-      when (darkness >= 10) $ earn WaitTheresNoShroudedShrine
+  {- "Wait, There's No Shrouded Shrine?" is NOT here. It asks for Standalone
+  Mode, which is the mode with no campaign attached -- so nothing dispatches this
+  module and 'whenEligibleCampaign' would reject it anyway. It lives in
+  Arkham.Scenario.Scenarios.TheFeastOfHemlockVale.TheTwistedHollow (#6127).
+  -}
+
   -- End of campaign. See the module header for why this is the completion signal.
   CampaignStep EpilogueStep -> do
     g <- getGame
