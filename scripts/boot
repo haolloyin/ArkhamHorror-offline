@@ -878,22 +878,31 @@ handle_key() {
       else say "   no opener; the frontend is at http://localhost:$WEB_PORT"; fi
       ;;
     '?' | h) help_block ;;
-    q) QUIT=1; EXIT_REASON="q pressed" ;;
+    q) quitting "q pressed" ;;
   esac
 }
 
 # ---------------------------------------------------------------------- run
 
-# Idempotent, because it is both the end of the main loop and the EXIT trap:
+# Why the stack stopped is settled in three places -- a signal, the q key, the
+# main loop ending -- and read back in a fourth, so each one writes it down as
+# it happens instead of leaving a variable for the shutdown path to reconstruct.
+# A reason that lives only in EXIT_REASON can go missing between the two; one in
+# boot.log cannot, and an exit with nothing in the log is then a fact about this
+# file rather than a shrug about the day.
+quitting() { # quitting <reason>
+  QUIT=1
+  EXIT_REASON=$1
+  blog "quit asked for: $1"
+}
+
+# Idempotent, because it is both the end of the main loop and what the EXIT
+# trap calls:
 # boot dying on its own -- an unset variable, a kill -TERM, a closed terminal --
 # used to leave the servers, their supervisors and the readers behind, and the
 # next run then refused to start on a port its own orphan was holding.
 CLEANED=0
-cleanup() {
-  # Both of these have to be read before anything else runs: in an EXIT trap
-  # they are the status the shell is exiting with and the command it was
-  # running, and the next command overwrites them.
-  local st=$? lastcmd=$BASH_COMMAND
+cleanup() { # cleanup <reason>
   [ "$CLEANED" = 1 ] && return 0
   CLEANED=1
   trap '' INT TERM HUP
@@ -902,9 +911,9 @@ cleanup() {
   # Named, on screen and in the log. An exit nobody asked for says so instead
   # of looking like a tidy, deliberate shutdown, which is how this went unread
   # for as long as it did.
-  : "${EXIT_REASON:=unasked-for exit (status $st, last command: $lastcmd)}"
-  blog "stopping: $EXIT_REASON"
-  step "stopping -- $EXIT_REASON"
+  local why=${1:-stopped for a reason nobody wrote down}
+  blog "stopping: $why"
+  step "stopping -- $why"
   stop_all
   stop_readers
   exec 3>&-
@@ -912,15 +921,28 @@ cleanup() {
   ok "done"
 }
 
+# $? and $BASH_COMMAND mean something only here, which is the whole reason this
+# is a trap of its own rather than cleanup itself. In an EXIT trap they are the
+# status the shell is dying with and the command it was running; in the plain
+# call at the end of the main loop they are that loop's last test and cleanup's
+# own first line. Reported as a crash, the second reads as gibberish --
+# "unasked-for exit (status 1, last command: local st=$? lastcmd=$BASH_COMMAND)"
+# is an orderly shutdown describing itself, and it is no use at all when the
+# question is why the stack went away.
+on_exit() {
+  local st=$? lastcmd=$BASH_COMMAND
+  cleanup "${EXIT_REASON:-died mid-command (status $st, running: $lastcmd)}"
+}
+
 # HUP as well, because a closed terminal should stop the stack the same way
 # q does rather than by killing this shell mid-teardown, and PIPE not at all:
 # a write to a terminal that went away is no reason to abandon three servers.
 EXIT_REASON=
-trap 'QUIT=1; EXIT_REASON="SIGINT"' INT
-trap 'QUIT=1; EXIT_REASON="SIGTERM"' TERM
-trap 'QUIT=1; EXIT_REASON="SIGHUP (terminal closed)"' HUP
+trap 'quitting SIGINT' INT
+trap 'quitting SIGTERM' TERM
+trap 'quitting "SIGHUP (terminal closed)"' HUP
 trap '' PIPE
-trap cleanup EXIT
+trap on_exit EXIT
 
 step "starting"
 note "the api rebuilds through 'make $API_TARGET'; a cold build compiles the whole library, so the first one takes minutes"
@@ -941,61 +963,77 @@ fi
 
 draw_header
 
-while [ "$QUIT" = 0 ]; do
-  # Drain whatever the servers have said, but bounded, so a flood of build
-  # output cannot starve the keyboard. The read timeout is also what paces the
-  # loop: short enough that keys feel instant with a terminal, longer without
-  # one, where there is nothing to be responsive to. Waiting on the bus rather
-  # than on a sleep also means no child to report when a signal arrives.
-  drained=0
-  while IFS= read -r -t "$DRAIN_WAIT" -u 3 msg; do
-    handle_msg "$msg"
-    drained=$((drained + 1))
-    [ "$drained" -ge 200 ] && break
+# The main loop ending is not by itself permission to stop three servers. With
+# QUIT still 0 nobody asked for anything and bash has left a loop that only
+# ends on QUIT -- so say so, leave the servers where they are, and go round
+# again. Tearing the stack down on that instead is how a working stack went
+# away under "unasked-for exit" with nothing in the log to point at. Counted,
+# so a loop that genuinely cannot run does not spin in silence either.
+SPINS=0
+while :; do
+  while [ "$QUIT" = 0 ]; do
+    # Drain whatever the servers have said, but bounded, so a flood of build
+    # output cannot starve the keyboard. The read timeout is also what paces the
+    # loop: short enough that keys feel instant with a terminal, longer without
+    # one, where there is nothing to be responsive to. Waiting on the bus rather
+    # than on a sleep also means no child to report when a signal arrives.
+    drained=0
+    while IFS= read -r -t "$DRAIN_WAIT" -u 3 msg; do
+      handle_msg "$msg"
+      drained=$((drained + 1))
+      [ "$drained" -ge 200 ] && break
+    done
+
+    # One byte is one command here, so anything the terminal sends us that is
+    # not a keypress has to be thrown away rather than run. An escape sequence is
+    # several bytes and the later ones are ordinary characters: the arrow keys
+    # spell ESC [ A and ESC [ B, so scrolling with them restarted the api; Home
+    # and End spell ESC [ H and ESC [ F, so End restarted the frontend. Worse, a
+    # terminal with mouse reporting left on sends ESC [ M <button> <x> <y> for
+    # every click and wheel tick, with the bytes being 32 plus the coordinate --
+    # wheel-down's button byte is literally 'a', and a click in column or row 81
+    # sends 'q'. Clicking into this pane could quit the whole stack, which is
+    # precisely what it was seen doing.
+    #
+    # So: an escape starts a sequence, never a command, and a byte with more
+    # already waiting behind it is part of something rather than a keypress.
+    # Drain the burst and ignore it. Nothing a person types arrives that way.
+    if [ "$TTY" = 1 ] && IFS= read -rsn1 -t 0.05 key 2>/dev/null; then
+      if [ "$key" = "$ESC" ]; then
+        key=
+      elif IFS= read -rsn1 -t 0.01 junk 2>/dev/null; then
+        key=
+      fi
+      if [ -n "$key" ]; then
+        blog "key $(printf %q "$key")"
+        handle_key "$key"
+      else
+        while IFS= read -rsn1 -t 0.01 junk 2>/dev/null; do :; done
+      fi
+    fi
+
+    now=$(date +%s)
+    if [ "$now" != "$LAST_TICK" ]; then
+      LAST_TICK=$now
+      for ((i = 0; i < N; i++)); do
+        [ "${RETRY_AT[i]}" = 0 ] && continue
+        [ "$now" -ge "${RETRY_AT[i]}" ] || continue
+        RETRY_AT[i]=0
+        [ -z "${PGID[i]}" ] && start_svc "$i"
+      done
+      [ $((now % 2)) = 0 ] && poll_health
+      DIRTY=1
+    fi
+
+    [ "$DIRTY" = 1 ] && { draw_header; DIRTY=0; }
   done
 
-  # One byte is one command here, so anything the terminal sends us that is
-  # not a keypress has to be thrown away rather than run. An escape sequence is
-  # several bytes and the later ones are ordinary characters: the arrow keys
-  # spell ESC [ A and ESC [ B, so scrolling with them restarted the api; Home
-  # and End spell ESC [ H and ESC [ F, so End restarted the frontend. Worse, a
-  # terminal with mouse reporting left on sends ESC [ M <button> <x> <y> for
-  # every click and wheel tick, with the bytes being 32 plus the coordinate --
-  # wheel-down's button byte is literally 'a', and a click in column or row 81
-  # sends 'q'. Clicking into this pane could quit the whole stack, which is
-  # precisely what it was seen doing.
-  #
-  # So: an escape starts a sequence, never a command, and a byte with more
-  # already waiting behind it is part of something rather than a keypress.
-  # Drain the burst and ignore it. Nothing a person types arrives that way.
-  if [ "$TTY" = 1 ] && IFS= read -rsn1 -t 0.05 key 2>/dev/null; then
-    if [ "$key" = "$ESC" ]; then
-      key=
-    elif IFS= read -rsn1 -t 0.01 junk 2>/dev/null; then
-      key=
-    fi
-    if [ -n "$key" ]; then
-      blog "key $key"
-      handle_key "$key"
-    else
-      while IFS= read -rsn1 -t 0.01 junk 2>/dev/null; do :; done
-    fi
-  fi
-
-  now=$(date +%s)
-  if [ "$now" != "$LAST_TICK" ]; then
-    LAST_TICK=$now
-    for ((i = 0; i < N; i++)); do
-      [ "${RETRY_AT[i]}" = 0 ] && continue
-      [ "$now" -ge "${RETRY_AT[i]}" ] || continue
-      RETRY_AT[i]=0
-      [ -z "${PGID[i]}" ] && start_svc "$i"
-    done
-    [ $((now % 2)) = 0 ] && poll_health
-    DIRTY=1
-  fi
-
-  [ "$DIRTY" = 1 ] && { draw_header; DIRTY=0; }
+  [ "$QUIT" = 0 ] || break
+  SPINS=$((SPINS + 1))
+  blog "the main loop ended on its own; servers untouched, going round again (#$SPINS)"
+  warn "the status loop ended without being asked -- the servers are untouched and it is going round again (#$SPINS)"
+  DIRTY=1
+  [ "$SPINS" -ge 10 ] && quitting "the main loop ended on its own $SPINS times"
 done
 
-cleanup
+cleanup "${EXIT_REASON:-the main loop ended with QUIT=$QUIT and no reason recorded}"
