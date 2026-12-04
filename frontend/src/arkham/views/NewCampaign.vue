@@ -13,7 +13,7 @@ import type { Scenario, Campaign } from '@/arkham/data'
 import { storeToRefs } from 'pinia'
 import type { GameMode, MultiplayerVariant, CampaignType } from '@/arkham/types/NewGame'
 
-import { ACHIEVEMENT_CAMPAIGN_IDS } from '@/arkham/achievements'
+import { ACHIEVEMENT_CAMPAIGN_IDS, scenarioHasStandaloneAchievements } from '@/arkham/achievements'
 import officialCampaignJSON from '@/arkham/data/campaigns'
 import { homebrewCampaigns, homebrewSideStories } from '@/arkham/homebrewData'
 import scenarioJSON from '@/arkham/data/scenarios'
@@ -332,12 +332,13 @@ fetchDecks().then((result) => {
 
 // The toggle is only rendered for supported campaigns; a stale "off" from a
 // supported selection must not leak into an unsupported one. A standalone
-// scenario has no campaign at all, and achievements are gated on the campaign,
-// so tracking is off rather than reported as on.
-const achievementsForCreate = (campaignId: string | null) =>
+// scenario has no campaign, so it is the scenario that decides: one with a
+// Standalone-Mode achievement honours the toggle, anything else can earn
+// nothing and reports tracking off (#6127).
+const achievementsForCreate = (campaignId: string | null, scenarioId: string | null) =>
   campaignId
     ? ACHIEVEMENT_CAMPAIGN_IDS.includes(campaignId) ? achievementsEnabled.value : true
-    : false
+    : scenarioHasStandaloneAchievements(scenarioId) ? achievementsEnabled.value : false
 
 async function start() {
   const enabledRecommendedOptions = recommendedOptions.value
@@ -412,7 +413,7 @@ async function start() {
         options,
         strictAsIfAt.value,
         ultimatumsAndBoons.value,
-        achievementsForCreate(campaignId),
+        achievementsForCreate(campaignId, scenarioId),
         allowSpectators.value
       ).then((game) => router.push(`/games/${game.id}`))
     }
@@ -433,7 +434,7 @@ async function start() {
         options,
         strictAsIfAt.value,
         ultimatumsAndBoons.value,
-        achievementsForCreate(campaignId),
+        achievementsForCreate(campaignId, null),
         allowSpectators.value
       ).then((game) => router.push(`/games/${game.id}`))
     }

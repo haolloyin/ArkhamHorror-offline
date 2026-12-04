@@ -18,6 +18,7 @@ import Import hiding (delete, on, update, (=.), (==.))
 import Import qualified as P
 
 import Api.Arkham.Helpers
+import Api.Arkham.Redo (discardRedo)
 import Api.Handler.Arkham.CustomCards (registerUserCustomCards)
 import Api.Handler.Arkham.Games.Shared (publishToRoom)
 import Arkham.Card.CardCode
@@ -310,6 +311,10 @@ putApiV1ArkhamGameDecksR gameId = do
                           arkhamGameAllowSpectators
 
                   replace gameId g'
+                  -- An undo's leftovers sit above the cursor until something
+                  -- advances the game, and this insert is that something; it
+                  -- would collide with one. See "Api.Arkham.Redo".
+                  void $ discardRedo gameId arkhamGameStep
                   insert_
                     $ ArkhamStep
                       gameId

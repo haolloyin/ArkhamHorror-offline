@@ -596,6 +596,17 @@ achievementCampaigns = \case
   TheFeastOfHemlockValeAchievement _ -> ["10"]
   HomebrewAchievement t -> maybeToList (homebrewAchievementCampaign t)
 
+{- | Scenarios this achievement can be earned in with NO campaign attached, i.e.
+Standalone Mode. Empty for all but one: the printed lists are campaign lists, so
+'achievementCampaigns' is the usual gate. "Wait, There's No Shrouded Shrine?" is
+the exception -- it asks for Standalone Mode by name, and a standalone game has
+no campaign for the campaign gate to match.
+-}
+achievementStandaloneScenarios :: Achievement -> [Text]
+achievementStandaloneScenarios = \case
+  TheFeastOfHemlockValeAchievement WaitTheresNoShroudedShrine -> ["10605"]
+  _ -> []
+
 {- | Sub-grouping within a campaign, for lists that are printed per mini-campaign.
 Only The Dream-Eaters has one: its achievements are split between The Dream-Quest
 and The Web of Dreams, and the UI shows them as two sections even when the pair is

@@ -20,7 +20,6 @@ wellFunded :: CardDef
 wellFunded =
   (skill "10051" "Well-Funded" [#wild] Seeker)
     { cdCardTraits = setFromList [Fortune]
-    , cdOutOfPlayEffects = [InHandEffect, PendingCommitEffect]
     }
 
 esotericMethod1 :: CardDef
@@ -89,7 +88,6 @@ wellDressed :: CardDef
 wellDressed =
   (skill "10130" "Well-Dressed" [#wild] Neutral)
     { cdCardTraits = setFromList [Practiced, Fortune]
-    , cdOutOfPlayEffects = [PendingCommitEffect]
     }
 
 theHemlockCurse :: CardDef

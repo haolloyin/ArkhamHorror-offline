@@ -54,7 +54,7 @@ import Arkham.Strategy (
   fromDeck,
   fromDiscard,
  )
-import Arkham.Token (Token (Resource))
+import Arkham.Token (Token (Kindling))
 import Arkham.Trait (Trait (Cave, Colour, Emissary))
 import Arkham.Zone (Zone (..))
 import Control.Lens (use, (%=), (.=))
@@ -604,7 +604,7 @@ instance RunMessage FateOfTheVale where
               if isFateOfTheValeV3
                 then do
                   locs <- select Anywhere
-                  chooseTargetM iid locs \lid -> placeTokens source lid Resource 3
+                  chooseTargetM iid locs \lid -> placeTokens source lid Kindling 3
                 else do
                   eachInvestigator \iid' -> chooseOneM iid' do
                     labeled "drawOne" $ drawCards iid' source 1

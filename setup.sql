@@ -423,6 +423,20 @@ CREATE TABLE public.arkham_game_outcomes (
 );
 
 --
+-- Name: arkham_game_redos; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.arkham_game_redos (
+    id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
+    arkham_game_id uuid NOT NULL,
+    from_step bigint NOT NULL,
+    to_step bigint NOT NULL,
+    game_data jsonb NOT NULL,
+    log_entries jsonb NOT NULL,
+    created_at timestamp with time zone NOT NULL
+);
+
+--
 -- Name: arkham_games; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -752,7 +766,8 @@ CREATE TABLE public.report_views (
     id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
     report_id uuid NOT NULL,
     user_id bigint NOT NULL,
-    viewed_at timestamp with time zone DEFAULT now() NOT NULL
+    viewed_at timestamp with time zone DEFAULT now() NOT NULL,
+    subscribed boolean DEFAULT false NOT NULL
 );
 
 --
@@ -778,6 +793,9 @@ CREATE TABLE public.reports (
     "position" double precision DEFAULT 0 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    awaiting_response_at timestamp with time zone,
+    product text DEFAULT 'lcg'::text NOT NULL,
+    game_table_id uuid,
     CONSTRAINT valid_report_kind CHECK ((kind = ANY (ARRAY['bug'::text, 'feature'::text])))
 );
 
@@ -990,6 +1008,20 @@ ALTER TABLE ONLY public.arkham_game_archives
 
 ALTER TABLE ONLY public.arkham_game_outcomes
     ADD CONSTRAINT arkham_game_outcomes_pkey PRIMARY KEY (id);
+
+--
+-- Name: arkham_game_redos arkham_game_redos_arkham_game_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.arkham_game_redos
+    ADD CONSTRAINT arkham_game_redos_arkham_game_id_key UNIQUE (arkham_game_id);
+
+--
+-- Name: arkham_game_redos arkham_game_redos_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.arkham_game_redos
+    ADD CONSTRAINT arkham_game_redos_pkey PRIMARY KEY (id);
 
 --
 -- Name: arkham_game_undo_floors arkham_game_undo_floors_arkham_game_id_key; Type: CONSTRAINT; Schema: public; Owner: -
@@ -1436,6 +1468,12 @@ CREATE INDEX idx_arkham_published_card_sets_updated ON public.arkham_published_c
 CREATE INDEX idx_report_events_report ON public.report_events USING btree (report_id, created_at);
 
 --
+-- Name: idx_report_views_subscribed; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_report_views_subscribed ON public.report_views USING btree (report_id) WHERE subscribed;
+
+--
 -- Name: idx_report_views_user; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1448,10 +1486,22 @@ CREATE INDEX idx_report_views_user ON public.report_views USING btree (user_id);
 CREATE INDEX idx_reports_author ON public.reports USING btree (author_id);
 
 --
+-- Name: idx_reports_awaiting_response; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_reports_awaiting_response ON public.reports USING btree (awaiting_response_at) WHERE (awaiting_response_at IS NOT NULL);
+
+--
 -- Name: idx_reports_game; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX idx_reports_game ON public.reports USING btree (game_id);
+
+--
+-- Name: idx_reports_product_status; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_reports_product_status ON public.reports USING btree (product, status);
 
 --
 -- Name: idx_reports_status; Type: INDEX; Schema: public; Owner: -
@@ -1674,6 +1724,13 @@ ALTER TABLE ONLY public.arkham_game_outcomes
     ADD CONSTRAINT arkham_game_outcomes_arkham_game_id_fkey FOREIGN KEY (arkham_game_id) REFERENCES public.arkham_games(id) ON DELETE CASCADE;
 
 --
+-- Name: arkham_game_redos arkham_game_redos_arkham_game_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.arkham_game_redos
+    ADD CONSTRAINT arkham_game_redos_arkham_game_id_fkey FOREIGN KEY (arkham_game_id) REFERENCES public.arkham_games(id) ON DELETE CASCADE;
+
+--
 -- Name: arkham_game_undo_floors arkham_game_undo_floors_arkham_game_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1875,3 +1932,8 @@ INSERT INTO public.arkham_schema_migrations (name) VALUES ('add_primary_key_to_a
 INSERT INTO public.arkham_schema_migrations (name) VALUES ('add_login_tracking_to_users') ON CONFLICT DO NOTHING;
 INSERT INTO public.arkham_schema_migrations (name) VALUES ('add_category_to_notifications') ON CONFLICT DO NOTHING;
 INSERT INTO public.arkham_schema_migrations (name) VALUES ('create_reports') ON CONFLICT DO NOTHING;
+INSERT INTO public.arkham_schema_migrations (name) VALUES ('add_subscriptions_to_report_views') ON CONFLICT DO NOTHING;
+INSERT INTO public.arkham_schema_migrations (name) VALUES ('add_awaiting_response_to_reports') ON CONFLICT DO NOTHING;
+INSERT INTO public.arkham_schema_migrations (name) VALUES ('add_product_to_reports') ON CONFLICT DO NOTHING;
+INSERT INTO public.arkham_schema_migrations (name) VALUES ('arkham_game_redos') ON CONFLICT DO NOTHING;
+INSERT INTO public.arkham_schema_migrations (name) VALUES ('add_table_to_reports') ON CONFLICT DO NOTHING;

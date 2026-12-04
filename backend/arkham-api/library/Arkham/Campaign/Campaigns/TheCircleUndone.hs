@@ -165,7 +165,7 @@ instance RunMessage TheCircleUndone where
       pure c
     CampaignStep (InterludeStepPart 3 _ 3) -> scope "interlude3" do
       flavor $ setTitle "title" >> p "theInnerCircle3"
-      record TheInvestigatorsKeptsTheirMementosHidden
+      record TheInvestigatorsKeptTheirMementosHidden
       nextCampaignStep
       pure c
     CampaignStep (InterludeStepPart 3 mInterludeKey 4) -> scope "interlude3" do

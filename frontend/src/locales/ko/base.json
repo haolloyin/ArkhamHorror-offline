@@ -1082,7 +1082,9 @@
     "outcomeUncertain": "캠페인 안내서에는 이 결말이 “조사자들은 캠페인에서 승리합니다…?”로만 적혀 있고 더 이상의 설명이 없습니다.",
     "watch": "관전",
     "inactive": "비활성",
-    "inactiveTooltip": "5분 이상 이 게임에서 아무도 행동하지 않았습니다."
+    "inactiveTooltip": "5분 이상 이 게임에서 아무도 행동하지 않았습니다.",
+    "theDreamQuest": "몽환의 추적",
+    "theWebOfDreams": "꿈의 거미줄"
   },
   "replay": {
     "restart": "처음부터",

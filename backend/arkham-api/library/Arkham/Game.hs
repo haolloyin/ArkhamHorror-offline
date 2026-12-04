@@ -4376,6 +4376,9 @@ enemyMatcherFilter es matcher' = do
         _ -> False
     EnemyCanBeDamagedBySource source -> flip filterM es \enemy -> do
       modifiers <- getModifiers (toTarget enemy)
+      -- The inShadows adjust is mirrored in Arkham.Helpers.Enemy.sourceCanDamageEnemy;
+      -- keep the two in step, or damage queued before the enemy entered the
+      -- shadows lands anyway (#6113).
       let inShadows = attr enemyPlacement enemy == InTheShadows
       let adjust = if inShadows then (CannotBeDamagedByPlayerSources AnySource :) else id
       adjust modifiers & allM \case
@@ -6452,6 +6455,12 @@ instance HasChaosTokenValue () where
 instance HasChaosTokenValue InvestigatorId where
   getChaosTokenValue iid token = getChaosTokenValue iid token <=< getInvestigator
 
+{- | The preload pass, via 'preloadModifiers'.
+
+Deliberately does NOT forward 'getCardModifiers'. That half is read on demand by
+'Arkham.Helpers.Card.cardOwnModifiers' for every card, in play or not; collecting
+it here as well would have 'iconsForCard' count it twice.
+-}
 instance HasModifiersFor Entities where
   getModifiersFor e = do
     traverse_ getModifiersFor (e ^. enemiesL)

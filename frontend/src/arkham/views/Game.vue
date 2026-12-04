@@ -32,6 +32,7 @@ import {
   EyeIcon,
   ExclamationTriangleIcon,
   FlagIcon,
+  ForwardIcon,
   RectangleStackIcon,
   TableCellsIcon,
 } from '@heroicons/vue/20/solid'
@@ -44,6 +45,7 @@ import {
   fetchGame,
   buildWebsocketUrl,
   undoChoice,
+  redoChoice,
   undoScenarioChoice,
   undoAction,
   undoTurn,
@@ -176,6 +178,12 @@ type ServerResult =
    * the wait is over and undo works again. */
   | { tag: 'GameUnarchived' }
   | { tag: 'GameUnarchiveFailed'; contents: string }
+  /* Whether the last undo at this table can still be taken back. Sent when it
+   * changes, to the whole room: an undo is the table moving, so the way back is
+   * on offer to whoever is looking at it, not just to the seat that pressed
+   * Undo. The initial value rides in the game payload instead -- a client that
+   * loads after an undo was never sent this. */
+  | { tag: 'RedoAvailable'; contents: boolean }
   /* How many people are watching without a seat. Pushed by the server on every
    * connect and disconnect -- including our own, so the first one arrives with
    * the socket rather than being asked for. */
@@ -194,6 +202,15 @@ export interface Props {
 const props = withDefaults(defineProps<Props>(), { spectate: false })
 
 const debug = useDebug()
+
+/* Whether the server is still holding the state the last undo stepped out of.
+ *
+ * Server-told, never guessed: it is the server that gives the record up -- on a
+ * redo, or when anything else advances the game -- and the only honest source
+ * for "is there something to redo" is the server saying so. Nothing here clears
+ * it on a GameUpdate: an undo publishes the update and then this, and a client
+ * that cleared on the former would race its own undo. */
+const canRedo = ref(false)
 const showEntityBrowser = ref(false)
 const emitter = useEmitter()
 const router = useRouter()
@@ -848,7 +865,77 @@ async function loadOlderLog(beforeSeq: number) {
   }
 }
 
-function updateGameLog(nextLog: readonly LogRow[]) {
+/* The first game step of the scenario being played, from the log's own scenario
+ * banners. A log row below it belongs to an EARLIER scenario, and undoing to one
+ * rewinds the campaign out of the scenario it is in -- #6079 is a game that went
+ * from The Depths of Yoth back to Threads of Fate that way.
+ *
+ * Null when the game's log predates the scenario banners (there is nothing to
+ * find, and most long-running campaigns are in that position), so a null here
+ * means "cannot tell", never "no boundary". The server enforces the real floor
+ * either way; this is what lets the UI stop offering the undo and warn before
+ * sending one. */
+const scenarioFirstStep = ref<number | null>(null)
+
+async function loadScenarioFirstStep() {
+  try {
+    const sections = await Api.fetchLogSections(props.gameId)
+    const last = sections[sections.length - 1]
+    scenarioFirstStep.value = last ? last.fromStep : null
+  } catch (e) {
+    scenarioFirstStep.value = null
+    console.log(e)
+  }
+}
+
+/* Whether undoing to `step` would leave the current scenario. The scenario's own
+ * first step is NOT a crossing: landing there is the ordinary "undo scenario". */
+function crossesScenarioBoundary(step: number): boolean {
+  const first = scenarioFirstStep.value
+  return first !== null && step < first
+}
+
+/* The step of the newest scenario banner among these entries, if any.
+ *
+ * The banner is the same row `fetchLogSections` finds, so reading it straight
+ * off the log keeps the floor current without another round trip -- and keeps it
+ * correct across a scenario transition, where the sections endpoint would
+ * otherwise have to be asked again at exactly the right moment (the banner is
+ * written during setup, after the new scenario exists). */
+function bannerStep(entries: readonly LogEntry[]): number | null {
+  let found: number | null = null
+  for (const entry of entries) {
+    const first = entry.body[0]
+    if (entry.step !== null && first?.tag === 'LogI18n' && first.contents[0] === 'log.scenarioBegins') {
+      if (found === null || entry.step > found) found = entry.step
+    }
+  }
+  return found
+}
+
+/* The `scenarioSteps` the last log update was built against, so a DECREASE can
+   be spotted. That is the one signal that says history was rewritten rather than
+   appended to: it rises one per step in play, an undo's patch restores a lower
+   value, and starting a scenario resets it. Both of those invalidate scrollback,
+   so one comparison covers them. */
+const logScenarioSteps = ref<number | null>(null)
+
+function updateGameLog(nextLog: readonly LogRow[], scenarioSteps: number | null) {
+  /* Scrollback is only valid for the history it was read from. An undo deletes
+     log rows and later play REUSES their steps and seqs, so a paged-back row
+     that outlives a rewrite shows an event that no longer happened and offers to
+     rewind to a step that now means something else -- which is #6079, and also
+     why that game's sidebar showed two of Mark's turns. `runUndo` cannot cover
+     this on its own: another seat's undo arrives here as a plain GameUpdate and
+     never goes through it. */
+  const steps = scenarioSteps
+  if (steps !== null && logScenarioSteps.value !== null && steps < logScenarioSteps.value) {
+    loadedOlder.value = Object.freeze([])
+    confirmingUndoStep.value = null
+    void loadScenarioFirstStep()
+  }
+  if (steps !== null) logScenarioSteps.value = steps
+
   /* The payload carries a bounded tail and the log is append-only, so comparing
      the ends is enough to skip a no-op rebuild without walking the rows. */
   const current = gameLog.value
@@ -864,11 +951,27 @@ function updateGameLog(nextLog: readonly LogRow[]) {
 
   /* Anything paged back to stays in front of the tail: the payload only carries
      the newest rows, so rebuilding from it alone would throw the scrollback
-     away every time the game moved. */
-  gameLog.value = Object.freeze([
-    ...loadedOlder.value,
-    ...logRowsToEntries(nextLog, legacyLocations()),
-  ])
+     away every time the game moved.
+
+     Only what is strictly older than the tail, though. The two windows are
+     fetched independently and an undo moves the tail BACKWARDS, so they can come
+     to overlap -- and an overlap renders the same row twice. Clamping here makes
+     that impossible however the windows moved. Legacy rows carry seq 0 and sort
+     before everything, so they are excluded rather than silently pinned to the
+     front. */
+  const tail = logRowsToEntries(nextLog, legacyLocations())
+  const oldestTailSeq = tail.find((e) => e.seq > 0)?.seq ?? Infinity
+  const older = loadedOlder.value.filter((e) => e.seq > 0 && e.seq < oldestTailSeq)
+  if (older.length !== loadedOlder.value.length) loadedOlder.value = Object.freeze(older)
+  gameLog.value = Object.freeze([...older, ...tail])
+
+  /* A banner in the tail is the current scenario's start, and is never older
+     than what the sections endpoint had: take it whenever it is higher. Only
+     ever raises the floor, so a banner from scrollback cannot lower it. */
+  const banner = bannerStep(tail)
+  if (banner !== null && (scenarioFirstStep.value === null || banner > scenarioFirstStep.value)) {
+    scenarioFirstStep.value = banner
+  }
 }
 
 /* Drawn by the bar itself, not from a menu. Registered all the same, so the
@@ -1215,15 +1318,21 @@ watch(
     if (oldVals && newId === oldVals[0] && newVals[1] === oldVals[1]) return
     await fetchGame(props.gameId, props.spectate)
       .then(
-        async ({ game: newGame, playerId: newPlayerId, multiplayerMode, eventId }) => {
+        async ({ game: newGame, playerId: newPlayerId, multiplayerMode, eventId, redoAvailable }) => {
           preloadImages(newGame)
           ;(window as Window & { g?: Arkham.Game }).g = newGame
           game.value = newGame
           solo.value = multiplayerMode === 'Solo'
+          canRedo.value = redoAvailable
           // Engage the Epic event this game belongs to even when the URL lacks
           // ?event (e.g. entered via the join / take-a-seat path).
           gamePayloadEventId.value = eventId
-          updateGameLog(newGame.log)
+          updateGameLog(newGame.log, newGame.scenarioSteps)
+          /* Not awaited: it only gates the undo controls in the log panel, and
+             blocking the board on it would make a cold load slower for
+             everyone. Until it lands the panel behaves as it did before, and
+             the server still refuses a cross-scenario step. */
+          void loadScenarioFirstStep()
           playerId.value = newPlayerId
           ready.value = true
         },
@@ -1391,7 +1500,7 @@ function scheduleApplyUpdate(payload: string, queued: boolean) {
       // player can't act until they dismiss it. On unlock the queued GameUpdate is
       // replayed (locked === false) and restores the real question + side effects.
       applyGameUpdate(updatedGame, locked)
-      updateGameLog(updatedGame.log)
+      updateGameLog(updatedGame.log, updatedGame.scenarioSteps)
       preloadImages(updatedGame)
       if (!locked) {
         // PlayerTabs owns in-scenario perspective changes so tab routing and
@@ -1440,7 +1549,7 @@ function scheduleApplyUpdate(payload: string, queued: boolean) {
       await fetchGame(props.gameId, props.spectate)
         .then(({ game: refetched }) => {
           applyGameUpdate(refetched, uiLock.value)
-          updateGameLog(refetched.log)
+          updateGameLog(refetched.log, refetched.scenarioSteps)
         })
         .catch(() => {
           socketError.value = true
@@ -1642,9 +1751,11 @@ async function resyncGame() {
   if (resyncing) return
   resyncing = true
   try {
-    const { game: refetched } = await fetchGame(props.gameId, props.spectate)
+    const { game: refetched, redoAvailable } = await fetchGame(props.gameId, props.spectate)
     applyGameUpdate(refetched, uiLock.value)
-    updateGameLog(refetched.log)
+    updateGameLog(refetched.log, refetched.scenarioSteps)
+    // Anything published while the socket was down is gone, this included.
+    canRedo.value = redoAvailable
     processing.value = false
     storyAnswerPending.value = false
   } catch (e) {
@@ -1684,6 +1795,9 @@ const handleResult = (result: ServerResult) => {
       unarchiving.value = false
       toast.error(t('archive.restoreFailed'), { timeout: 8000 })
       console.error('Unarchive failed', result.contents)
+      return
+    case 'RedoAvailable':
+      canRedo.value = result.contents
       return
     case 'GameError':
       if (props.spectate) return
@@ -1927,8 +2041,17 @@ const confirmingUndoScenario = ref(false)
 
 /* "Undo back to here", picked off a log entry. Holds the game step the entry
    was written under plus a flat rendering of it, so the confirmation can name
-   what is about to be thrown away. */
-const confirmingUndoStep = ref<{ step: number; label: string } | null>(null)
+   what is about to be thrown away.
+
+   `seq` rides along so the server can verify the step still belongs to that row
+   (steps are reused after an undo), and `crossesScenario` so the confirmation
+   can say so in the strongest terms it has. See #6079. */
+const confirmingUndoStep = ref<{
+  step: number
+  label: string
+  seq: number | null
+  crossesScenario: boolean
+} | null>(null)
 
 /* A menu entry names its shortcut so it follows the active keybinding profile;
  * `shortcut` remains the raw-key escape hatch for keys no profile remaps. */
@@ -2196,6 +2319,13 @@ const handleKeyPress = (event: KeyboardEvent) => {
     return
   }
 
+  if (isKey('redo', event)) {
+    if (!canRedo.value) return
+    event.preventDefault()
+    redo()
+    return
+  }
+
   if (isKey('toggleDebug', event)) {
     debug.toggle()
     return
@@ -2390,6 +2520,13 @@ async function runUndo(call: (gameId: string) => Promise<void>) {
   resultQueue.value = []
   gameCard.value = null
   tarotCards.value = []
+  /* The scrollback describes history this undo is about to delete, and its rows
+     still carry undo targets that will mean something else afterwards. Drop it
+     rather than leave it in front of the new tail (#6079). `updateGameLog` does
+     the same on an undo from any other seat; this is the immediate path, so the
+     panel never shows a frame of the stale version. */
+  loadedOlder.value = Object.freeze([])
+  confirmingUndoStep.value = null
   clearDrawSpotlight()
   uiLock.value = false
   try {
@@ -2397,7 +2534,16 @@ async function runUndo(call: (gameId: string) => Promise<void>) {
   } catch (e) {
     processing.value = false
     if (game.value && oldQuestion) setGameQuestion(oldQuestion)
-    if (!noticeArchive(e)) console.log(e)
+    if (!noticeArchive(e)) {
+      /* Say so. A refused undo used to reach the console only, so the button
+         looked broken -- nothing moved and nothing explained why. That matters
+         more now that the server turns down a step it cannot vouch for
+         (#6079): "this log entry is out of date" is the whole answer, and the
+         player needs to see it to know to reload. */
+      const refusal = (e as { response?: { data?: { error?: string } } }).response?.data?.error
+      if (refusal) toast.error(refusal, { timeout: 8000 })
+      console.log(e)
+    }
   } finally {
     undoLock.value = false
   }
@@ -2410,6 +2556,15 @@ async function undo() {
 async function undoScenario() {
   confirmingUndoScenario.value = false
   await runUndo(undoScenarioChoice)
+}
+
+/* Through `runUndo` like every undo: a redo moves the board out from under the
+ * question on screen in exactly the same way, so it wants the same lock, the
+ * same cleared question and the same dropped scrollback. The server tells us
+ * whether the button survives, so nothing is assumed here. */
+async function redo() {
+  if (!canRedo.value) return
+  await runUndo(redoChoice)
 }
 
 /* Who a typed line is attributed to: this client's own seat, falling back to
@@ -2432,15 +2587,20 @@ async function say(text: string) {
   }
 }
 
-function requestUndoToStep(step: number, label: string) {
-  confirmingUndoStep.value = { step, label }
+function requestUndoToStep(step: number, label: string, seq: number | null) {
+  confirmingUndoStep.value = {
+    step,
+    label,
+    seq,
+    crossesScenario: crossesScenarioBoundary(step),
+  }
 }
 
 async function undoToStepConfirmed() {
   const pending = confirmingUndoStep.value
   confirmingUndoStep.value = null
   if (!pending) return
-  await runUndo((gameId) => undoToStep(gameId, pending.step))
+  await runUndo((gameId) => undoToStep(gameId, pending.step, pending.seq))
 }
 
 const undoActionStart = () => runUndo(undoAction)
@@ -3028,6 +3188,10 @@ onUnmounted(() => {
                 <div class="shortcut-keys"><kbd>{{ shortcutKeys('undo').join('+') }}</kbd></div>
               </div>
               <div class="shortcut-row">
+                <div class="shortcut-name">{{ $t('gameBar.shortcutRedo') }}</div>
+                <div class="shortcut-keys"><kbd>{{ shortcutKeys('redo').join('+') }}</kbd></div>
+              </div>
+              <div class="shortcut-row">
                 <div class="shortcut-name">{{ $t('game.shortcutUndoActionStart') }}</div>
                 <div class="shortcut-keys">
                   <kbd>{{ shortcutKeys('undoChord').join('+') }}</kbd><span class="chord-arrow">+</span><kbd>A</kbd>
@@ -3256,6 +3420,12 @@ onUnmounted(() => {
               <button :class="{ active }" @click="undo">
                 <BackwardIcon aria-hidden="true" /> {{ $t('gameBar.undo') }}
                 <span class="shortcut">{{ shortcutKeys('undo').join('+') }}</span>
+              </button>
+            </MenuItem>
+            <MenuItem v-if="canRedo" v-slot="{ active }">
+              <button :class="{ active }" @click="redo">
+                <ForwardIcon aria-hidden="true" /> {{ $t('gameBar.redo') }}
+                <span class="shortcut">{{ shortcutKeys('redo').join('+') }}</span>
               </button>
             </MenuItem>
             <div
@@ -3589,6 +3759,7 @@ onUnmounted(() => {
           <GameLog
             :entries="gameLog"
             :can-undo="!spectate"
+            :scenario-first-step="scenarioFirstStep"
             :can-chat="!spectate && !!chatInvestigatorId"
             :player-id="playerId"
             @undo="requestUndoToStep"
@@ -3642,9 +3813,13 @@ onUnmounted(() => {
     <Prompt
       v-if="confirmingUndoStep"
       :prompt="
-        confirmingUndoStep.label
-          ? $t('log.undoToHereConfirm', { entry: confirmingUndoStep.label })
-          : $t('log.undoToHereConfirmPlain')
+        confirmingUndoStep.crossesScenario
+          ? confirmingUndoStep.label
+            ? $t('log.undoAcrossScenarioConfirm', { entry: confirmingUndoStep.label })
+            : $t('log.undoAcrossScenarioConfirmPlain')
+          : confirmingUndoStep.label
+            ? $t('log.undoToHereConfirm', { entry: confirmingUndoStep.label })
+            : $t('log.undoToHereConfirmPlain')
       "
       :yes="undoToStepConfirmed"
       :no="() => (confirmingUndoStep = null)"

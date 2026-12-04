@@ -171,7 +171,7 @@ setupUnionAndDisillusion attrs = do
   deceivingTheLodge <- getHasRecord TheInvestigatorsAreDeceivingTheLodge
   inductedIntoTheInnerCircle <- getHasRecord TheInvestigatorsWereInductedIntoTheInnerCircle
   hidTheirKnowledge <- getHasRecord TheInvestigatorsHidTheirKnowledgeOfTheCoven
-  keptMementosHidden <- getHasRecord TheInvestigatorsKeptsTheirMementosHidden
+  keptMementosHidden <- getHasRecord TheInvestigatorsKeptTheirMementosHidden
   erynnJoinedTheInvestigators <- getHasRecord ErynnJoinedTheInvestigators
 
   let

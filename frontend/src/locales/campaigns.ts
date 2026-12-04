@@ -130,18 +130,57 @@ async function loadInto(locale: string, scope: string): Promise<void> {
 /**
  * Make `scope`'s messages available, in the active locale and in `en`.
  *
+ * Takes one scope or several: a game can need two at once, a campaign's own
+ * prose plus that of a side story being played inside it, whose text lives
+ * under `standalone` and not under the campaign.
+ *
  * Safe to call with a scope that has no files, with `null`, and repeatedly --
  * which is what lets callers put it on a watcher without tracking what they
  * have already asked for.
  */
-export async function loadCampaignMessages(scope: string | null | undefined): Promise<void> {
-  if (!scope) return
+export async function loadCampaignMessages(
+  scope: string | null | undefined | readonly (string | null | undefined)[],
+): Promise<void> {
+  const scopes = Array.isArray(scope) ? scope : [scope]
   // `campaignIdToI18n` answers "standalone.guardiansOfTheAbyss" for a
   // standalone; the file that holds it is the root scope's.
-  const root = scope.split('.')[0]
-  if (!root) return
+  const roots = [...new Set(scopes.flatMap((s) => (s ? [s.split('.')[0]] : [])))].filter(
+    (root): root is string => !!root,
+  )
+  if (!roots.length) return
 
   const locale = normalizeLocale(currentLocale())
   const targets = locale === 'en' ? ['en'] : ['en', locale]
-  await Promise.all(targets.map((target) => loadInto(target, root)))
+  await Promise.all(roots.flatMap((root) => targets.map((target) => loadInto(target, root))))
+}
+
+/** Scope roots already asked for, per locale, so the hook below stays cheap. */
+const requested = new Set<string>()
+
+/**
+ * Last resort for a key that resolved nowhere: load the scope it names.
+ *
+ * `api.ts` asks for the scopes a game declares -- its campaign and its
+ * scenario -- but prose can cite a scope the game never names. An earned card
+ * is the standing case: Medico della Peste is won in Carnevale of Horrors and
+ * then played in whatever campaign you like, and its ability labels are
+ * `standalone.carnevaleOfHorrors.label.medicoDellaPeste.*` wherever it ends up.
+ * Three dozen registered player cards borrow a scenario's scope that way --
+ * Isamara Ordonez, the Relics of the Past relics, The Pale Lantern -- and so
+ * does any story asset carried out of a side story.
+ *
+ * Listing the ones that travel would be a content table to keep in step with
+ * the content; this needs no table. The first render of such a key shows the
+ * key, its chunk arrives, and vue-i18n re-renders it translated, because the
+ * merged messages are reactive. A root with no files, or a key that is simply
+ * wrong, costs one Set lookup per render and nothing else.
+ */
+export function loadMissingScope(key: string): void {
+  const root = key.split('.')[0]
+  if (!root) return
+  // Keyed by locale as well: switching language has to fetch the scope again.
+  const guard = `${normalizeLocale(currentLocale())}:${root}`
+  if (requested.has(guard)) return
+  requested.add(guard)
+  void loadCampaignMessages(root)
 }

@@ -74,6 +74,8 @@ resolveEffect ctx eff0 = do
           else pushAll [CheckReactions (BeforeAcquiring iid mtrait) [], GainNow ctx g]
     LoseMoney a -> addMoney iid (negate (amt a))
     BuyFromDisplay mtrait pricing limit ifBought -> when playing $ push (BuyFromDisplayMsg ctx mtrait pricing limit ifBought)
+    -- consumed by 'buyPrompt', the only place that knows what was bought
+    BoughtOrNot _ _ -> pure ()
     DiscardAFocus -> when playing do
       i <- getInvestigator iid
       chooseFor

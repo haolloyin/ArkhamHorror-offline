@@ -16,10 +16,10 @@ lastChance :: SkillCard LastChance
 lastChance = skill LastChance Cards.lastChance
 
 instance HasModifiersFor LastChance where
-  getModifiersFor (LastChance a) = do
+  getCardModifiers (LastChance a) = do
     hand <- field InvestigatorHand a.owner
     let n = max 0 $ length hand - (if any ((== a.cardId) . toCardId) hand then 1 else 0)
-    modifiedWhen_ a (n > 0) a.cardId [RemoveSkillIcons $ replicate n WildIcon]
+    pure [RemoveSkillIcons $ replicate n WildIcon | n > 0]
 
 instance RunMessage LastChance where
   runMessage msg (LastChance attrs) = LastChance <$> runMessage msg attrs

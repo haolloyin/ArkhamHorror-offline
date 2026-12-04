@@ -76,6 +76,16 @@ WATCH_SRC ?= arkham-api/library arkham-api/app arkham-api/tests ah3e/library ah3
 # forever. An explicit trap takes bash off that path (with one installed it
 # stops ignoring the signal), so Ctrl-C ends the loop on either shell.
 
+# How the server itself is run. Every target below starts arkham-api through
+# scripts/api-server.sh, which stays behind as its supervisor instead of
+# leaving the server an orphan of a `stack --exec` that has already finished.
+# A server that dies -- a signal, an uncaught exception out of the accept loop,
+# a wedge somebody killed by hand -- is back in about a second, where before it
+# stayed dead until an edit under WATCH_SRC happened to trigger a rebuild,
+# which is a long time to stare at a dev stack that looks up and is not.
+# api.prof is the exception: a profiling run is one run, so it stops the
+# supervisor rather than installing one.
+
 .PHONY: core.watch
 core.watch:
 	cd arkham-api && \
@@ -93,7 +103,7 @@ api.watch:
 	  --interleaved-output \
 	  $(FILE_WATCH) \
 		$(EXTRA_STACK_FLAGS) \
-	  --exec "bash -c \"pkill arkham-api; DEVELOPMENT=true $(API_ENV) stack exec arkham-api &\"" \
+	  --exec "bash -c \"DEVELOPMENT=true $(API_ENV) ../scripts/api-server.sh &\"" \
 
 ## Sidecar for api.watch, run in a second shell. stack no longer sees edits
 ## under library/ (see FILE_WATCH above), but its watch on this directory still
@@ -145,7 +155,7 @@ api.rebuild:
 	  --ghc-options "-DDEVELOPMENT $(GHC_OPTIONS)" \
 	  --interleaved-output \
 		$(EXTRA_STACK_FLAGS) \
-	  --exec "bash -c \"pkill arkham-api; DEVELOPMENT=true $(API_ENV) stack exec arkham-api &\"" \
+	  --exec "bash -c \"DEVELOPMENT=true $(API_ENV) ../scripts/api-server.sh &\"" \
 
 ## api.watch with no stack watcher in the loop at all: the poller waits for a
 ## change and reruns api.rebuild. Trades a stack startup per change for not
@@ -214,7 +224,7 @@ api.watch.test:
 	  --interleaved-output \
 	  $(FILE_WATCH) \
 		$(EXTRA_STACK_FLAGS) \
-	  --exec "bash -c \"pkill arkham-api || true; DEVELOPMENT=true stack exec arkham-api & stack build --test --pedantic --fast arkham-api --ghc-options '-DDEVELOPMENT $(GHC_OPTIONS)' --interleaved-output $(EXTRA_STACK_FLAGS) || echo 'Tests failed; server left running.'\"" \
+	  --exec "bash -c \"DEVELOPMENT=true ../scripts/api-server.sh & stack build --test --pedantic --fast arkham-api --ghc-options '-DDEVELOPMENT $(GHC_OPTIONS)' --interleaved-output $(EXTRA_STACK_FLAGS) || echo 'Tests failed; server left running.'\"" \
 
 ## api.watch.test + the rolling build log (see api.watch.log). Failing examples
 ## land in .claude/build.log alongside the compile errors, so an agent can read
@@ -232,7 +242,7 @@ api.rebuild.test:
 	  --ghc-options "-DDEVELOPMENT $(GHC_OPTIONS)" \
 	  --interleaved-output \
 		$(EXTRA_STACK_FLAGS) \
-	  --exec "bash -c \"pkill arkham-api || true; DEVELOPMENT=true $(API_ENV) stack exec arkham-api & stack build --test --pedantic --fast arkham-api --ghc-options '-DDEVELOPMENT $(GHC_OPTIONS)' --interleaved-output $(EXTRA_STACK_FLAGS) || echo 'Tests failed; server left running.'\"" \
+	  --exec "bash -c \"DEVELOPMENT=true $(API_ENV) ../scripts/api-server.sh & stack build --test --pedantic --fast arkham-api --ghc-options '-DDEVELOPMENT $(GHC_OPTIONS)' --interleaved-output $(EXTRA_STACK_FLAGS) || echo 'Tests failed; server left running.'\"" \
 
 ## api.watch.test with the poller driving the loop instead of stack's --file-watch,
 ## which no longer sees edits under library/ on this tree (see FILE_WATCH above).
@@ -270,7 +280,7 @@ api.prof:
 	  --interleaved-output \
 	  $(FILE_WATCH) \
 		$(EXTRA_STACK_FLAGS) \
-	  --exec "bash -c \"pkill arkham-api; DEVELOPMENT=true stack exec --profile -- arkham-api +RTS -p &\"" \
+	  --exec "bash -c \"../scripts/api-server.sh stop; DEVELOPMENT=true stack exec --profile -- arkham-api +RTS -p &\"" \
 
 ## Generate a tags file for source-code navigation
 .PHONY: tags

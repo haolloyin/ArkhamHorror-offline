@@ -192,7 +192,10 @@ dispatch msg = case msg of
       i {performed = [], usedAssets = [], usedAbilities = [], spacesMovedThisRound = 0}
     r <- use #round
     logText ("Round " <> tshow r)
-    push BeginActionPhase
+    {- The marks cleared just above are what held the monsters off "until the end of
+    the round" (On the Lam), so the engagement they were holding off lands here,
+    before anyone takes a turn. -}
+    pushAll [CheckEngagements, BeginActionPhase]
   BeginActionPhase -> do
     enterPhase ActionPhase
     start <- startingSpaceOnBoard
@@ -233,8 +236,9 @@ dispatch msg = case msg of
                 <> closing
                 <> [EndActionTurn iid]
             endTurn = Choice (DoneLabel "End turn") wrapUp
-            freeChoices =
-              [Choice (TextLabel a.label) [PerformFreeAction iid ref n] | (ref, n, a) <- free]
+        freeChoices <- for free \(ref, n, a) -> do
+          note <- actionWarningFor iid ref (FreeSlot n)
+          pure (Choice (noted note (TextLabel a.label)) [PerformFreeAction iid ref n])
         if i.actionsTaken >= allowance
           then
             if null freeChoices
@@ -245,20 +249,11 @@ dispatch msg = case msg of
               then chooseFor iid "You are delayed" [label "Stand up (skips this action)" [StandUp iid], endTurn]
               else do
                 actions <- legalActions iid
-                -- a card or codex action is shown by its own name, not as "ComponentAction ..."
                 components <- componentActionsFor iid
-                let actionLabel = \case
-                      ComponentAction ref n
-                        | (name : _) <- [def.label | (r, k, def) <- components, r == ref, k == n] ->
-                            TextLabel name
-                      a -> ActionLabel a
-                chooseFor
-                  iid
-                  actionPrompt
-                  ( [Choice (actionLabel a) [PerformAction iid a] | a <- actions]
-                      <> freeChoices
-                      <> [endTurn]
-                  )
+                actionChoices <- for actions \a -> do
+                  lbl <- actionChoiceLabel iid components a
+                  pure (Choice lbl [PerformAction iid a])
+                chooseFor iid actionPrompt (actionChoices <> freeChoices <> [endTurn])
   StandUp iid -> do
     investigatorL iid . #delayed .= False
     d <- getInvestigatorDef iid
@@ -282,15 +277,10 @@ dispatch msg = case msg of
     options <- legalActions iid
     investigatorL iid . #performed .= i.performed
     components <- componentActionsFor iid
-    let actionLabel = \case
-          ComponentAction ref n
-            | (name : _) <- [def.label | (r, k, def) <- components, r == ref, k == n] ->
-                TextLabel name
-          a -> ActionLabel a
-    chooseFor
-      iid
-      "Take an additional action"
-      [Choice (actionLabel k) [PerformGrantedAction iid k (k `elem` i.performed)] | k <- options]
+    granted <- for options \k -> do
+      lbl <- actionChoiceLabel iid components k
+      pure (Choice lbl [PerformGrantedAction iid k (k `elem` i.performed)])
+    chooseFor iid "Take an additional action" granted
   OfferGrantedAction from kind -> do
     others <- filter ((/= from) . (.id)) <$> playingInvestigators
     takers <- filterM (fmap (elem kind) . legalActions . (.id)) others
@@ -412,25 +402,11 @@ dispatch msg = case msg of
     monsterL mid . #space .= sid
     push (MonsterEngagesIn mid sid)
   MonsterEngagesIn mid sid -> do
-    ready <- isMonsterReady mid
-    holds <- monsterHoldsItsQuarry mid
     codex <- codexMonsterArrived mid sid
     -- whether it walked in or spawned there, it has arrived (One Man Army)
     arrivedFor <- investigatorsAt sid
     pushAll (codex <> [CheckReactions (AfterMonsterArrives i.id mid) [] | i <- arrivedFor])
-    when (ready && not holds) do
-      here <- investigatorsAt sid
-      present <- filterM (fmap not . monsterIgnores mid . (.id)) here
-      prey <- activationPrey mid
-      engageTargets mid present prey >>= \case
-        Right is -> for_ is \i ->
-          engagementReplacement mid i.id >>= \case
-            Just instead -> pushAll instead
-            Nothing -> engage i.id mid
-        Left pool ->
-          chooseGroup
-            "Choose the investigator the monster engages"
-            [Choice (InvestigatorLabel i.id) [EngageMonster i.id mid] | i <- pool]
+    monsterEngagesHere mid sid
   MonsterAttackStep [] -> push MonsterReadyStep
   MonsterAttackStep (iid : rest) -> do
     ms <- map (.card) <$> engagedMonsters iid
@@ -469,15 +445,19 @@ dispatch msg = case msg of
     closing <- codexEndOfMonsterPhase
     pushAll
       $ [ReadyMonster m.card | m <- ms]
+      {- 202.4b asks every ready monster standing with an investigator, not only the
+      ones that just readied: one disengaged without being exhausted (On the Lam,
+      Capricious Stalker) was already ready and has nowhere to move to. -}
+      <> [CheckEngagements]
       <> closing
       <> [CheckReactions (AtEndOfMonsterPhase i.id) [] | i <- everyone]
       <> [BeginEncounterPhase]
   ReadyMonster mid -> do
-    m <- getMonster mid
     may <- monsterCanReady mid
     when may do
       setMonsterState mid Ready
-      push (MonsterEngagesIn mid m.space)
+      -- it readied where it already stood, so nothing has arrived anywhere
+      push (CheckEngagement mid)
   ExhaustMonster mid -> do
     ok <- canBeExhausted mid
     when ok do
@@ -519,7 +499,13 @@ dispatch msg = case msg of
     pushAll (own <> [CheckReactions (AfterDisengage iid mid) []])
   CheckEngagement mid -> do
     m <- getMonster mid
-    push (MonsterEngagesIn mid m.space)
+    monsterEngagesHere mid m.space
+  {- One message per monster, since each may have to ask the table which
+  investigator it takes, and those asks come one at a time. -}
+  CheckEngagements -> do
+    standing <- uses #monsters (filter ((== Ready) . (.state)) . Map.elems)
+    lingering <- filterM (fmap (not . null) . investigatorsAt . (.space)) standing
+    pushAll [CheckEngagement m.card | m <- lingering]
   -- Encounter phase (rule 203)
   BeginEncounterPhase -> do
     enterPhase EncounterPhase
@@ -1023,6 +1009,8 @@ dispatch msg = case msg of
           , Choice (TextLabel r.label) r.messages
           ]
   PlaceMonsterNow mid sid state -> do
+    -- a monster on the board is not also waiting in a pile
+    removeCardEverywhere mid
     #monsters
       . at mid
       ?= Monster {card = mid, space = sid, state, damage = 0, markers = [], prey = Nothing}
@@ -1076,9 +1064,14 @@ dispatch msg = case msg of
     own <- if gone then pure [] else b.afterAttackAction mid iid dealt
     -- "even if you defeat it", so this one is asked of a monster already gone
     exacted <- if dealt then b.afterDamagedInAttack mid iid else pure []
+    {- "After you defeat this monster as part of an attack action", which is this
+    action having finished it rather than whichever source landed the last point;
+    a card that adds damage during the action (Lita Chantler) supplies its own. -}
+    rewarded <- if gone then b.afterDefeatedInAttack mid iid else pure []
     pushAll
       $ own
       <> exacted
+      <> rewarded
       <> [MonsterAttacks r.card iid | r <- retaliators, r.card /= mid || not dealt]
       <> [CheckReactions (AfterDamageMonsterInAttack iid mid) [] | dealt]
       <> [CheckReactions (AfterDefeatMonsterInAttack iid) [] | gone]
@@ -1514,6 +1507,8 @@ dispatch msg = case msg of
       : [ Choice (CardLabel c) [DiscardFromDisplay c, RefillDisplay, CycleDisplay iid (n - 1)] | c <- display
         ]
   DiscardFromDisplay cid -> do
+    d <- getCardDef cid
+    logText (d.name <> " is discarded from the display")
     #decks . #display %= filter (/= cid)
     #decks . #item %= (<> [cid])
   RefillDisplay -> refillDisplay
@@ -1604,12 +1599,14 @@ dispatch msg = case msg of
               logText ("Headline: " <> d.name)
               asked <- use #questionsAsked
               let ctx = EffectCtx {investigator = iid, source = SourceHeadline cid, testResult = Nothing}
+              -- a rumor prints "Add this card to the codex" ahead of whatever else it
+              -- does, and what it does reads itself back off the codex: Stocks Stutter
+              -- shrinks the display, Piscine Pox lowers health
               pushAll
-                [ ResolveEffect ctx h.effect
-                , AcknowledgeHeadline iid asked
-                , DiscardHeadline cid
-                , ClearActiveCard cid
-                ]
+                $ [DiscardHeadline cid | h.rumor]
+                <> [ResolveEffect ctx h.effect, AcknowledgeHeadline iid asked]
+                <> [DiscardHeadline cid | not h.rumor]
+                <> [ClearActiveCard cid]
             _ -> error "not a headline"
   DiscardHeadline cid -> do
     d <- getCardDef cid
@@ -1619,6 +1616,8 @@ dispatch msg = case msg of
         for_ old \r -> #decks . #headlineDiscard %= (r.card :)
         #rumor ?= Rumor {card = cid, doom = 0}
         logText (d.name <> " is added to the codex")
+        -- the rumor it replaced may have been the one shrinking the display
+        push RefillDisplay
       _ -> #decks . #headlineDiscard %= (cid :)
   DiscardRumor -> do
     old <- use #rumor
@@ -1627,6 +1626,8 @@ dispatch msg = case msg of
       d <- getCardDef r.card
       logText (d.name <> " is discarded")
     #rumor .= Nothing
+    -- a rumor that was shrinking the display is no longer doing so
+    push RefillDisplay
   AddRumorDoom -> do
     #rumor . _Just . #doom += 1
     old <- use #rumor
@@ -1703,6 +1704,8 @@ dispatch msg = case msg of
     payRerollCost ts.investigator cost
     investigatorL ts.investigator . #usedAssets %= (<> [cid])
     raiseDie idx
+    -- nothing queued this one a way back to the prompt, so it owes its own
+    push ContinueTest
   ToggleTestAsset cid -> toggleTestAsset cid
   SetTestSkill skill -> do
     #test . _Just . #skill .= skill
@@ -1939,6 +1942,22 @@ feed plan mid = do
 actionPrompt :: Text
 actionPrompt = "Perform an action"
 
+-- | A label, carrying an advisory about choosing it when its component offered one.
+noted :: Maybe Text -> Label -> Label
+noted = maybe id (flip NotedLabel)
+
+{- | A card or codex action is shown by its own name, not as "ComponentAction ...",
+with whatever its component says about taking it from where the turn player stands.
+-}
+actionChoiceLabel
+  :: InvestigatorId -> [(ComponentRef, Int, ComponentActionDef)] -> ActionKind -> GameM Label
+actionChoiceLabel iid components = \case
+  ComponentAction ref n
+    | (name : _) <- [def.label | (r, k, def) <- components, r == ref, k == n] -> do
+        note <- actionWarningFor iid ref (ComponentSlot n)
+        pure (noted note (TextLabel name))
+  a -> pure (ActionLabel a)
+
 {- | A debug change can add or remove what the turn player may do -- clues make a
 research action legal, a defeated monster makes an attack illegal -- so their action
 prompt is asked again. It goes behind whatever the change itself set going, so the
@@ -1955,6 +1974,30 @@ refreshActionPrompt = do
 enterWith :: MoveState -> SpaceId -> GameM Bool
 enterWith ms sid =
   if ms.ignoringMonsters then pure False else noticedEngageOnEntry ms.investigator sid
+
+{- | Rule 467.5: a monster standing ready in a space engages an investigator there,
+for whatever reason it came to be standing there. Prey, Massive and Elusive are
+settled by 'engageTargets'; a monster holding its quarry, and anyone it overlooks,
+are left where they are. Only a ready monster is asked, so an exhausted one -- what
+the evade action leaves behind -- stays out of it.
+-}
+monsterEngagesHere :: CardId -> SpaceId -> GameM ()
+monsterEngagesHere mid sid = do
+  ready <- isMonsterReady mid
+  holds <- monsterHoldsItsQuarry mid
+  when (ready && not holds) do
+    here <- investigatorsAt sid
+    present <- filterM (fmap not . monsterIgnores mid . (.id)) here
+    prey <- activationPrey mid
+    engageTargets mid present prey >>= \case
+      Right is -> for_ is \i ->
+        engagementReplacement mid i.id >>= \case
+          Just instead -> pushAll instead
+          Nothing -> engage i.id mid
+      Left pool ->
+        chooseGroup
+          "Choose the investigator the monster engages"
+          [Choice (InvestigatorLabel i.id) [EngageMonster i.id mid] | i <- pool]
 
 -- | Walking into a space engages what is there, bar what passes you by.
 noticedEngageOnEntry :: InvestigatorId -> SpaceId -> GameM Bool
@@ -2236,7 +2279,15 @@ refillDisplay = do
 buyPrompt :: EffectCtx -> Maybe Trait -> Pricing -> Maybe Int -> Effect -> Int -> GameM ()
 buyPrompt ctx mtrait pricing limit ifBought bought = do
   let iid = ctx.investigator
-      finish = if bought > 0 then [ResolveEffect ctx ifBought] else [CycleDisplay iid 2]
+      -- a card may pay for walking away as well as for buying, and only here is
+      -- there anything that knows which happened
+      (ifB, ifNot) = case ifBought of
+        BoughtOrNot onBuy onDecline -> (onBuy, onDecline)
+        e -> (e, NoEffect)
+      finish =
+        if bought > 0
+          then [ResolveEffect ctx ifB]
+          else [ResolveEffect ctx ifNot, CycleDisplay iid 2]
   markup <- displayMarkup iid
   display <- use (#decks . #display)
   priced <- fmap catMaybes $ for display \cid -> do

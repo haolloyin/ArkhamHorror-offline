@@ -34,14 +34,26 @@ data SiteSettings = SiteSettings
   the client can drop the sign-up link and say registration is closed rather
   than offering a form that 'Base.Api.Handler.Registration' will refuse.
   -}
+  , discordInviteUrl :: Maybe Text
+  {- ^ The community Discord invite ('Settings.appDiscordInviteUrl'), or
+  Nothing where a deployment has not set one, in which case the client leaves
+  the panel out.
+  -}
+  , thirdEditionUrl :: Maybe Text
+  {- ^ Where the third edition app is served ('Settings.appThirdEditionUrl'), or
+  Nothing on a deployment that does not serve it -- development and the offline
+  package -- in which case the client leaves that panel out too.
+  -}
   }
 
 instance ToJSON SiteSettings where
-  toJSON SiteSettings {assetHost, maintenance, inviteOnly} =
+  toJSON SiteSettings {assetHost, maintenance, inviteOnly, discordInviteUrl, thirdEditionUrl} =
     object
       [ "assetHost" .= assetHost
       , "maintenance" .= maintenance
       , "inviteOnly" .= inviteOnly
+      , "discordInviteUrl" .= discordInviteUrl
+      , "thirdEditionUrl" .= thirdEditionUrl
       ]
 
 {- | Allowed through 'Foundation.maintenanceMiddleware', and so the one thing
@@ -54,6 +66,8 @@ getApiV1SiteSettingsR = do
   assetHost <- getsApp (appAssetHost . appSettings)
   maintenance <- isJust <$> (getsApp appMaintenance >>= readTVarIO)
   inviteOnly <- getsApp (appInviteOnly . appSettings)
+  discordInviteUrl <- getsApp (appDiscordInviteUrl . appSettings)
+  thirdEditionUrl <- getsApp (appThirdEditionUrl . appSettings)
   pure SiteSettings {..}
 
 putApiV1SettingsR :: Handler CurrentUser

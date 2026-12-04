@@ -61,6 +61,7 @@ services:
       # with no AWS credentials in the container, every save carrying art fails
       # with CredentialChainExhausted. Keep it on the mounted image volume.
       - CUSTOM_CARD_ART_DIR=/opt/arkham/src/frontend/dist/img/custom
+      - REPORT_IMAGE_DIR=/opt/arkham/src/frontend/dist/img/reports
       # ASSET_HOST is auto-detected by web-entrypoint.sh:
       #   unset (default): uses local images if present, CDN otherwise
       # To override, uncomment one of the lines below:

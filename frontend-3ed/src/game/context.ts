@@ -17,6 +17,22 @@ export function createGameContext(tableId: string, catalog: Catalog) {
   const game = computed<Game | null>(() => view.value?.game ?? null)
   const error = ref('')
 
+  /* Filing a bug about whatever just went wrong. `BugTools` draws the dialog
+   * and `Questions` shows the error, so the request to open one travels
+   * through here rather than between two components that never meet.
+   * `bugPrefill` seeds the description, which is how the engine's own error
+   * reaches the report instead of being retyped from the screen. */
+  const bugOpen = ref(false)
+  const bugPrefill = ref('')
+  const openBug = (prefill = '') => {
+    bugPrefill.value = prefill
+    bugOpen.value = true
+  }
+  const reportError = () => {
+    openBug(error.value)
+    error.value = ''
+  }
+
   // ---- who is who -----------------------------------------------------------
   const me = computed(() => user.value?.username ?? null)
   const mySeats = computed(
@@ -604,6 +620,10 @@ export function createGameContext(tableId: string, catalog: Catalog) {
     view,
     game,
     error,
+    bugOpen,
+    bugPrefill,
+    openBug,
+    reportError,
     me,
     mySeats,
     seated,

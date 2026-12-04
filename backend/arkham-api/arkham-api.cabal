@@ -27,6 +27,7 @@ library
       Api.Arkham.Export
       Api.Arkham.Helpers
       Api.Arkham.Maintenance
+      Api.Arkham.Redo
       Api.Arkham.RoomOps
       Api.Arkham.Types.MultiplayerVariant
       Api.BugUpload
@@ -61,6 +62,7 @@ library
       Api.Handler.Arkham.Replay
       Api.Handler.Arkham.Undo
       Api.Handler.ThirdEdition
+      Api.ImageUpload
       Application
       Arkham.Ability
       Arkham.Ability.Builder
@@ -9551,6 +9553,7 @@ library
       Entity.Arkham.LogEntry
       Entity.Arkham.Player
       Entity.Arkham.PublishedCardSet
+      Entity.Arkham.Redo
       Entity.Arkham.StatsRefresh
       Entity.Arkham.Step
       Entity.Arkham.ThirdEditionTable
@@ -10048,6 +10051,7 @@ test-suite spec
       Arkham.Event.Events.SeekingAnswersSpec
       Arkham.Event.Events.ShedALightSpec
       Arkham.Event.Events.SneakAttackSpec
+      Arkham.Event.Events.StormOfSpiritsSpec
       Arkham.Event.Events.SureGamble3Spec
       Arkham.Event.Events.ThePaintedWorldSpec
       Arkham.Event.Events.ThrowTheBookAtThemSpec

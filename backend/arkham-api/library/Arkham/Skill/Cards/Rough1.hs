@@ -14,7 +14,7 @@ rough1 :: SkillCard Rough1
 rough1 = skill Rough1 Cards.rough1
 
 instance HasModifiersFor Rough1 where
-  getModifiersFor (Rough1 a) = maybeModified_ a a.cardId do
+  getCardModifiers (Rough1 a) = cardModifiersMaybe do
     amount <- lift $ fieldMap InvestigatorDamage ((`div` 2) . succ) a.owner
     guard $ amount > 0
     pure [AddSkillIcons $ replicate amount #wild]

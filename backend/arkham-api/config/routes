@@ -27,10 +27,13 @@
       / ApiV1ReportsR GET POST
       !/mine ApiV1MyReportsR GET
       !/similar ApiV1SimilarReportsR GET
+      !/images ApiV1ReportImagesR POST
       /#Int ApiV1ReportP:
         / ApiV1ReportR GET
         /comments ApiV1ReportCommentsR POST
+        /reopen ApiV1ReportReopenR POST
         /seen ApiV1ReportSeenR POST
+        /subscription ApiV1ReportSubscriptionR PUT
     /3ed ApiV1ThirdEditionP:
       /catalog ApiV1ThirdEditionCatalogR GET
       /tables ApiV1ThirdEditionTablesR GET POST
@@ -108,6 +111,7 @@
           /undo/phase ApiV1ArkhamGameUndoPhaseR PUT
           /undo/round ApiV1ArkhamGameUndoRoundR PUT
           /undo/step/#Int ApiV1ArkhamGameUndoStepR PUT
+          /redo ApiV1ArkhamGameRedoR PUT
           /log/before/#Int ApiV1ArkhamGameLogBeforeR GET
           /log/sections ApiV1ArkhamGameLogSectionsR GET
           /log/export ApiV1ArkhamGameLogExportR GET

@@ -61,13 +61,14 @@ lanternRoom =
 
 lighthouseKeepersCottage :: CardDef
 lighthouseKeepersCottage =
-  location
-    "07243"
-    "Lighthouse Keeper's Cottage"
-    [FalconPoint]
-    NoSymbol
-    []
-    ALightInTheFog
+  victory 1
+    $ location
+      "07243"
+      "Lighthouse Keeper's Cottage"
+      [FalconPoint]
+      NoSymbol
+      []
+      ALightInTheFog
 
 lighthouseStairwell :: CardDef
 lighthouseStairwell =

@@ -1,6 +1,6 @@
 module Arkham.Skill.Cards.KnowTheLine (knowTheLine) where
 
-import Arkham.Helpers.Modifiers (ModifierType (..), maybeModified_)
+import Arkham.Helpers.Modifiers (ModifierType (..))
 import Arkham.Helpers.SkillTest (getSkillTestSource)
 import Arkham.Helpers.Source (sourceMatches)
 import Arkham.Matcher (SourceMatcher (ScenarioCardSource))
@@ -15,7 +15,7 @@ knowTheLine :: SkillCard KnowTheLine
 knowTheLine = skill KnowTheLine Cards.knowTheLine
 
 instance HasModifiersFor KnowTheLine where
-  getModifiersFor (KnowTheLine a) = maybeModified_ a a.cardId do
+  getCardModifiers _ = cardModifiersMaybe do
     t <- MaybeT getSkillTestSource
     liftGuardM $ sourceMatches t ScenarioCardSource
     pure [AddSkillIcons [#wild, #wild]]

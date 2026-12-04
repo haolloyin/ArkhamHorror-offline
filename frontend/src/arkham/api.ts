@@ -22,7 +22,7 @@ import * as NewGame from '@/arkham/types/NewGame'
 import * as JsonDecoder from 'ts.data.json';
 import { registerArtVariants } from '@/arkham/artVariants'
 import { loadCampaignMessages } from '@/locales/campaigns'
-import { campaignIdToI18n, scenarioToKeyI18n } from '@/arkham/types/Scenario'
+import { campaignIdToI18n, scenarioToKeyI18n, type Scenario } from '@/arkham/types/Scenario'
 
 interface FetchData {
   playerId: string
@@ -30,6 +30,10 @@ interface FetchData {
   // The Epic Multiplayer event this game is a group of, resolved server-side
   // regardless of how the player arrived (null for ordinary, non-event games).
   eventId: string | null
+  // Whether the last undo at this table can still be taken back. In the payload
+  // because the socket only announces it when it CHANGES: a client that loads
+  // the game after an undo would otherwise miss a redo sitting there waiting.
+  redoAvailable: boolean
   game: Game
 }
 
@@ -51,22 +55,36 @@ interface FetchReplay {
  * A campaign names its own scope; a standalone has no campaign, and its
  * scenario's scope root is the file its prose lives in ("standalone"). A
  * homebrew campaign falls out of the same call, since `campaignIdToI18n`
- * forwards a ":"-prefixed id to `homebrewCampaignScope`. */
+ * forwards a ":"-prefixed id to `homebrewCampaignScope`.
+ *
+ * Both are asked for, not one: a side story played inside a campaign is a game
+ * with a campaign AND a scenario whose prose lives somewhere else entirely --
+ * Fortune and Folly in The Scarlet Keys is `standalone.fortuneAndFolly`, so
+ * stopping at the campaign's scope left the whole scenario rendering its keys. */
 const withCampaignMessages = async <T extends { game: Game }>(result: T): Promise<T> => {
-  await loadCampaignMessages(campaignScopeOf(result.game))
+  await loadCampaignMessages(campaignScopesOf(result.game))
   return result
 }
 
-const campaignScopeOf = (game: Game): string | null => {
-  if (game.campaign) return campaignIdToI18n(game.campaign.id)
-  if (game.scenario) return scenarioToKeyI18n(game.scenario)
-  return null
+const campaignScopesOf = (game: Game): (string | null)[] => [
+  game.campaign ? campaignIdToI18n(game.campaign.id) : null,
+  game.scenario ? scenarioScopeOf(game.scenario) : null,
+]
+
+/* `scenarioIdToI18n` throws for a scenario it does not know -- a homebrew id
+ * whose content is not installed. That is not a reason to fail a game load. */
+const scenarioScopeOf = (scenario: Scenario): string | null => {
+  try {
+    return scenarioToKeyI18n(scenario)
+  } catch {
+    return null
+  }
 }
 
 export const fetchJoinGame = async (gameId: string): Promise<Game> => {
   const { data } = await api.get(`arkham/games/${gameId}/join`)
   const game = await gameDecoder.decodePromise(data);
-  await loadCampaignMessages(campaignScopeOf(game))
+  await loadCampaignMessages(campaignScopesOf(game))
   return game
 }
 
@@ -76,9 +94,15 @@ export const fetchGame = async (gameId: string, spectate = false): Promise<Fetch
     // A cache hit here can leave setup on an already-answered question.
     params: { _: Date.now() },
   })
-  const { playerId, game, multiplayerMode, eventId } = data
+  const { playerId, game, multiplayerMode, eventId, redoAvailable } = data
   const gameData = await gameDecoder.decodePromise(game)
-  return withCampaignMessages({ playerId, game: gameData, multiplayerMode, eventId: eventId ?? null })
+  return withCampaignMessages({
+    playerId,
+    game: gameData,
+    multiplayerMode,
+    eventId: eventId ?? null,
+    redoAvailable: redoAvailable ?? false,
+  })
 }
 
 /* The "did anything happen?" probe: a single Int column, no game JSON, no lock.
@@ -164,6 +188,12 @@ export const deleteNotification = async (id: number): Promise<void> => {
 
 export type ReportKind = 'bug' | 'feature'
 
+/* Which game a report is about. The tracker is shared -- one numbering, one
+ * conversation, one set of endpoints -- and this is only what the two boards
+ * are split on. Absent from an older client's filing, which the server reads
+ * as the card game. */
+export type ReportProduct = 'lcg' | '3ed'
+
 /* The six open columns and the three endings. Mirrors `reportStatuses` on the
  * server; a status this does not know still renders, as its own raw name. */
 export type ReportStatus =
@@ -184,18 +214,30 @@ export const OPEN_REPORT_STATUSES: ReportStatus[] = [
 /* The game a report was filed from, as far as it can still be told. `step` is
  * where the game was at filing and `currentStep` where it is now -- a reporter
  * who played on has given the fix a moving target. `id` and `currentStep` are
- * null once the game is gone; `exportUrl` is only sent to an admin. */
+ * null once the game is gone; `exportUrl` and `tableId` are only sent to an
+ * admin.
+ *
+ * A third-edition report fills the same fields from its table -- `name` is the
+ * table's, `step` its version at filing -- and carries `tableId` where this
+ * carries `id`. So `id` being empty is not on its own a game that was deleted:
+ * a report with a `tableId` never had one. */
 export interface ReportGame {
   id: string | null
+  tableId: string | null
   name: string | null
   step: number | null
   currentStep: number | null
   exportUrl: string | null
 }
 
+export type AwaitingResponse = 'waiting' | 'answered'
+
 export interface Report {
   id: string
   number: number
+  /* Which game it is about, so a list that spans both -- your own reports --
+   * can say which board a row belongs to. */
+  product: ReportProduct
   kind: ReportKind
   title: string
   status: ReportStatus
@@ -204,6 +246,11 @@ export interface Report {
   author: string | null
   authorAccount: boolean
   blocking: boolean
+  /* Whether the board is waiting to hear back on this report, and whether a
+   * reply has come in since it said so. Null when nobody is waiting on
+   * anything, and null for everyone but an admin: it is a note the board keeps
+   * about its own queue, not something the tracker tells players. */
+  awaitingResponse: AwaitingResponse | null
   hidden: boolean
   duplicateOf: number | null
   comments: number
@@ -211,6 +258,10 @@ export interface Report {
    * you follow, which is one you filed or replied to. */
   unread: boolean
   following: boolean
+  /* You asked for this one by email. Nothing to do with `following`: following
+   * is something that happened to you, this is something you chose, and it is
+   * off until you choose it. */
+  subscribed: boolean
   game: ReportGame | null
   createdAt: string
   updatedAt: string
@@ -246,6 +297,9 @@ export interface ReportsPage {
 
 export interface ReportFilters {
   kind?: ReportKind
+  /* Which game's reports, or `all` for the whole tracker. Omitted means the
+   * card game, which is what the server defaults to. */
+  product?: ReportProduct | 'all'
   /* A single column, `open` (the default), `closed`, or `all`. */
   status?: ReportStatus | 'open' | 'closed' | 'all'
   q?: string
@@ -270,8 +324,8 @@ export const fetchMyReports = async (): Promise<Report[]> => {
  * panel on the filing form. Ranked on the server by how many of the typed
  * words each report uses, and closed ones are included: "fixed already" is an
  * answer, and it is not on the open list. */
-export const fetchSimilarReports = async (q: string): Promise<Report[]> => {
-  const { data } = await api.get('reports/similar', { params: { q } })
+export const fetchSimilarReports = async (q: string, product?: ReportProduct): Promise<Report[]> => {
+  const { data } = await api.get('reports/similar', { params: { q, product } })
   return data
 }
 
@@ -285,6 +339,8 @@ export const fetchReport = async (number: number): Promise<ReportDetail> => {
  * is a call that can fail on its own. Only a game you have a seat at. */
 export const createReport = async (report: {
   kind: ReportKind
+  /* Which board it lands on. Omitted is the card game. */
+  product?: ReportProduct
   title: string
   body: string
   blocking?: boolean
@@ -297,6 +353,44 @@ export const createReport = async (report: {
 export const commentOnReport = async (number: number, body: string): Promise<ReportDetail> => {
   const { data } = await api.post(`reports/${number}/comments`, { body })
   return data
+}
+
+/* Put a closed one back on the board, with the reply that says why when there
+ * is one. Anyone signed in may, for the reason anyone may reply: whoever still
+ * has the bug is usually not whoever filed it. One request rather than a reply
+ * and a move, so the log reads in the order it happened. */
+export const reopenReport = async (number: number, body?: string): Promise<ReportDetail> => {
+  const { data } = await api.post(`reports/${number}/reopen`, { body: body ?? null })
+  return data
+}
+
+/* An image for a report or a reply. Uploaded on its own and referred to by
+ * address: what comes back is a URL, and putting it in the text is what
+ * attaches it. See `@/reportImages` for how it is drawn again. */
+export const uploadReportImage = async (
+  file: File | Blob,
+  filename = 'image.webp',
+): Promise<string> => {
+  const body = new FormData()
+  body.append('file', file, filename)
+  /* The client defaults to application/json; a multipart body has to carry its
+   * own boundary, which the browser only adds when the header is left unset. */
+  const { data } = await api.post('reports/images', body, {
+    headers: { 'Content-Type': undefined },
+  })
+  return data
+}
+
+/* Ask to be emailed when this report changes, or stop. Per report rather than
+ * an account-wide switch: the bug stopping your campaign is worth an email and
+ * the forty you have replied to are not. Sends the whole state rather than
+ * toggling, so a retry cannot land it upside down. */
+export const subscribeToReport = async (
+  number: number,
+  subscribed: boolean,
+): Promise<boolean> => {
+  const { data } = await api.put(`reports/${number}/subscription`, { subscribed })
+  return data.subscribed
 }
 
 /* Clear the unread mark. Separate from reading the page: anyone can open a
@@ -317,8 +411,11 @@ export interface ReportBoard {
   openStatuses: ReportStatus[]
 }
 
-export const fetchReportBoard = async (): Promise<ReportBoard> => {
-  const { data } = await api.get('admin/reports')
+/* One board is one game's reports: `closedOnBoard` is a per-board limit, so
+ * the two cannot be read in one call and split here without third edition's
+ * archive being whatever the card game left over. */
+export const fetchReportBoard = async (product: ReportProduct = 'lcg'): Promise<ReportBoard> => {
+  const { data } = await api.get('admin/reports', { params: { product } })
   return data
 }
 
@@ -332,6 +429,9 @@ export const updateReport = async (
     duplicateOf?: number | null
     hidden?: boolean
     blocking?: boolean
+    /* On its own: anything else in the same call clears the mark instead,
+     * which is the server's rule, not this client's. */
+    awaitingResponse?: boolean
   },
 ): Promise<Report> => {
   const { data } = await api.put(`admin/reports/${id}`, changes)
@@ -1762,11 +1862,31 @@ export const undoPhase = (gameId: string): Promise<void> =>
 export const undoRound = (gameId: string): Promise<void> =>
   undoRequest(`arkham/games/${gameId}/undo/round`, UNDO_MULTI_TIMEOUT_MS)
 
+/* Take the last undo back.
+
+ * Cheap on the server -- it restores the state the undo stepped out of rather
+ * than folding patches or running the engine -- so it gets the single-step
+ * timeout rather than the multi-step one. There is only ever one to take: the
+ * server gives the record up as soon as anything else advances the game, and
+ * says so over the socket, which is what hides the button. */
+export const redoChoice = (gameId: string): Promise<void> =>
+  undoRequest(`arkham/games/${gameId}/redo`, UNDO_TIMEOUT_MS)
+
 /* Undo back to the game step a log entry was written under: everything from
- * that entry onwards is reverted. The server refuses a step that is not in the
- * past, so a stale panel cannot roll a game forwards. */
-export const undoToStep = (gameId: string, step: number): Promise<void> =>
-  undoRequest(`arkham/games/${gameId}/undo/step/${step}`, UNDO_MULTI_TIMEOUT_MS)
+ * that entry onwards is reverted.
+ *
+ * `seq` identifies the row the step was read off, and the server refuses the
+ * undo if that row is no longer at that step. A step number alone is not an
+ * identity: an undo rewinds the game's step counter and later play reuses the
+ * numbers above it, so a step read from a panel that has since gone stale can
+ * name a completely different event. #6079 is a game that was thrown back four
+ * scenarios that way. The server also refuses a step outside the scenario being
+ * played, and one that is not in the past. */
+export const undoToStep = (gameId: string, step: number, seq?: number | null): Promise<void> =>
+  undoRequest(
+    `arkham/games/${gameId}/undo/step/${step}${seq && seq > 0 ? `?seq=${seq}` : ''}`,
+    UNDO_MULTI_TIMEOUT_MS,
+  )
 
 /* Where a game's undo history is.
  *

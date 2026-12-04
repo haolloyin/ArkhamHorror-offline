@@ -442,7 +442,14 @@ spawnAtOneOf miid eid targetLids = do
 sourceCanDamageEnemy :: HasGame m => EnemyId -> Source -> m Bool
 sourceCanDamageEnemy eid source = do
   modifiers' <- getModifiers (EnemyTarget eid)
-  not <$> anyM prevents modifiers'
+  -- Rules Reference, "Concealed X": an enemy in the shadows cannot be damaged.
+  -- EnemyCanBeDamagedBySource (Game.hs) mirrors this, but that only gates
+  -- which enemy can be chosen; damage committed while it was still on the map
+  -- arrives straight here. Agents of the Dark returns an evaded Cultist to the
+  -- shadows from a fight's ST.7 rider, ahead of that fight's own damage (#6113).
+  inShadows <- (== Just InTheShadows) <$> fieldMay EnemyPlacement eid
+  let adjust = if inShadows then (CannotBeDamagedByPlayerSources Matcher.AnySource :) else id
+  not <$> anyM prevents (adjust modifiers')
  where
   prevents = \case
     -- EncounterCardSource covers the printed "or encounter cards" clause that

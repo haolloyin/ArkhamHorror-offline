@@ -13,11 +13,11 @@ strengthInNumbers1 :: SkillCard StrengthInNumbers1
 strengthInNumbers1 = skill StrengthInNumbers1 Cards.strengthInNumbers1
 
 instance HasModifiersFor StrengthInNumbers1 where
-  getModifiersFor (StrengthInNumbers1 a) = do
+  getCardModifiers (StrengthInNumbers1 a) = do
     n <-
       calculate
         (DifferentClassAmong (InvestigatorWithId a.owner) $ ControlledBy $ InvestigatorWithId a.owner)
-    addSkillIcons a $ replicate n #wild
+    cardSkillIcons $ replicate n #wild
 
 instance RunMessage StrengthInNumbers1 where
   runMessage msg (StrengthInNumbers1 attrs) = StrengthInNumbers1 <$> runMessage msg attrs

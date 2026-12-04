@@ -631,7 +631,9 @@
     "outcomeUncertain": "战役指南将此结局印为“调查员赢得战役……？”，并未作进一步说明。",
     "watch": "观战",
     "inactive": "不活跃",
-    "inactiveTooltip": "至少五分钟内，没有人在此游戏中采取过任何行动。"
+    "inactiveTooltip": "至少五分钟内，没有人在此游戏中采取过任何行动。",
+    "theDreamQuest": "梦境探索",
+    "theWebOfDreams": "梦之网"
   },
   "replay": {
     "restart": "重新开始",

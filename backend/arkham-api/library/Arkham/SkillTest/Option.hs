@@ -20,7 +20,13 @@ data SkillTestOptionKind
     (e.g. Mariner's Compass should happen before original)
     -}
     BlockingOptionKind
-  | -- | an option that can only be chosen if the OriginalOptionKind is still available
+  | {- | a rider on what the original option /does/ (Lie in Wait's "+1 damage",
+    Ice Pick 3's "+1 clue"), so it blocks the original the way
+    'BlockingOptionKind' does and must be settled first. It differs from a
+    blocking option in that it is meaningless on its own: offered as a sibling
+    it could be ordered after the thing it modifies, and the lone option left
+    behind is then dropped in silence (#6088).
+    -}
     PreOriginalOptionKind
   deriving stock (Show, Ord, Eq, Generic, Data)
 

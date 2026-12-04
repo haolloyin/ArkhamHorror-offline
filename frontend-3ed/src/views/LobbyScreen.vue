@@ -32,6 +32,18 @@ async function refresh() {
   }
 }
 
+/* How many of this player's reports have something new on them. One small
+ * read on arrival, and silent when it fails: a badge that cannot be drawn is
+ * not worth an error on the lobby. */
+const reportNews = ref(0)
+async function loadReportNews() {
+  try {
+    reportNews.value = (await api.myReports()).filter((r) => r.unread).length
+  } catch {
+    reportNews.value = 0
+  }
+}
+
 const me = computed(() => user.value?.username ?? null)
 const filled = (t: TableSummary) => t.seats.filter((s) => s.username).length
 const hasFree = (t: TableSummary) => t.seats.some((s) => !s.username)
@@ -105,6 +117,7 @@ let timer: ReturnType<typeof setInterval> | undefined
 const onFocus = () => void refresh()
 onMounted(() => {
   void refresh()
+  void loadReportNews()
   void loadCatalog().catch((e) => (error.value = api.errorText(e)))
   timer = setInterval(() => {
     if (document.visibilityState === 'visible') void refresh()
@@ -120,6 +133,12 @@ onUnmounted(() => {
 <template>
   <header>
     <h1>Arkham Horror 3e</h1>
+    <!-- The lobby is the page a player reliably comes back to, so it is where
+         a reply on one of their reports has to be visible. -->
+    <RouterLink class="button-like" to="/reports">
+      Reports
+      <span v-if="reportNews" class="news">{{ reportNews }}</span>
+    </RouterLink>
     <span style="flex: 1"></span>
     <span class="pill">{{ me }}</span>
     <button @click="signOut">Sign out</button>

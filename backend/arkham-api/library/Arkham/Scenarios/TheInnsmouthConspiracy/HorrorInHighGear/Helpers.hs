@@ -37,14 +37,17 @@ scenarioI18n a = campaignI18n $ scope "horrorInHighGear" a
 getRoadDeck :: HasGame m => m [Card]
 getRoadDeck = getScenarioDeck RoadDeck
 
-getLabelPosition :: Text -> Int
-getLabelPosition label' = case unsnoc label' of
-  Just (lbl, _) -> read @Int $ drop 4 $ unpack lbl
-  Nothing -> error "getLabelPosition: impossible"
+{- | The road column a @roadNx@ label sits in. A location that is not part of the road --
+Luke Robinson's Dream-Gate, say -- has no column at all, so this is 'Nothing' rather than a
+crash. 'Nothing' sorts below every column, which is also what "further along the road" wants.
+-}
+getLabelPosition :: Text -> Maybe Int
+getLabelPosition label' = do
+  (lbl, _) <- unsnoc label'
+  readMaybe . unpack =<< T.stripPrefix "road" lbl
 
 road :: (ReverseQueue m, HasField "label" a Text) => Int -> a -> m ()
-road n attrs = do
-  let x = getLabelPosition attrs.label
+road n attrs = for_ (getLabelPosition attrs.label) \x -> do
   let prefix = "road" <> tshow (x + 1)
   whenNone (LocationWithLabel $ Label $ prefix <> "a") do
     {- The Road deck holds exactly one card per column, so it is empty once the last column
@@ -106,10 +109,11 @@ getRearLabels layout =
 getRearmostInvestigator :: HasGame m => m [InvestigatorId]
 getRearmostInvestigator = do
   locations <- selectWithField LocationLabel $ LocationWithInvestigator Anyone
-  case nonEmpty locations of
+  let onRoad = mapMaybe (\(lid, l) -> (lid,) <$> getLabelPosition l) locations
+  case nonEmpty onRoad of
     Nothing -> pure []
     Just (x :| xs) -> do
-      let chooseRearmost z@(_, l1) y@(_, l2) = if getLabelPosition l1 > getLabelPosition l2 then y else z
+      let chooseRearmost z@(_, p1) y@(_, p2) = if p1 > p2 then y else z
       let (rearmost, _) = foldl chooseRearmost x xs
       select $ investigatorAt rearmost
 
@@ -118,19 +122,25 @@ advanceRoad = do
   mStopAt <-
     getRearmostInvestigator >>= \case
       [] -> pure Nothing
-      (x : _) ->
-        fmap (subtract 1 . getLabelPosition)
-          . listToMaybe
-          <$> selectField LocationLabel (locationWithInvestigator x)
+      (x : _) -> do
+        labels <- selectField LocationLabel (locationWithInvestigator x)
+        pure $ subtract 1 <$> (getLabelPosition =<< listToMaybe labels)
   push . SetLayout =<< go mStopAt =<< getLayout
  where
+  dropColumn = map (\(GridTemplateRow row) -> GridTemplateRow . T.unwords . drop 1 $ T.words row)
   go mStopAt layout = do
     case getRearLabels layout of
-      [] -> error "advanceRoad: impossible"
+      -- No road left to advance along, so there is nothing to remove.
+      [] -> pure layout
       xs@(x : _) -> do
         shouldStop <-
           orM
-            [ pure $ mStopAt == Just (getLabelPosition x)
+            [ pure $ maybe False (\stopAt -> getLabelPosition x == Just stopAt) mStopAt
+            , {- The road must never strip itself down to nothing. Normally the vehicle stops
+              the sweep long before that, but an outside effect can take every investigator
+              off the road -- Luke Robinson's Dream-Gate is a location, yet no column of the
+              road -- and with nobody on it to anchor the rear, nothing below would stop. -}
+              pure $ null (getRearLabels $ dropColumn layout)
             , selectAny $ AssetWithTrait Vehicle <> AssetAt (mapOneOf (LocationWithLabel . Label) xs)
             , selectAny $ EnemyAt (mapOneOf (LocationWithLabel . Label) xs)
             ]
@@ -138,8 +148,7 @@ advanceRoad = do
           then pure layout
           else do
             selectEach (mapOneOf (LocationWithLabel . Label) xs) removeLocation
-            go mStopAt
-              $ map (\(GridTemplateRow row) -> GridTemplateRow . T.unwords . drop 1 $ T.words row) layout
+            go mStopAt $ dropColumn layout
 
 getLeavingVehicle :: [Window] -> AssetId
 getLeavingVehicle = \case

@@ -1,7 +1,6 @@
 module Arkham.Skill.Cards.SharpVision1 (sharpVision1) where
 
-import Arkham.Card
-import Arkham.Helpers.Modifiers (ModifierType (..), maybeModified_)
+import Arkham.Helpers.Modifiers (ModifierType (..))
 import Arkham.Helpers.SkillTest (getSkillTestInvestigator, isBasicInvestigation, withSkillTest)
 import Arkham.Skill.Cards qualified as Cards
 import Arkham.Skill.Import.Lifted
@@ -14,7 +13,7 @@ sharpVision1 :: SkillCard SharpVision1
 sharpVision1 = skill SharpVision1 Cards.sharpVision1
 
 instance HasModifiersFor SharpVision1 where
-  getModifiersFor (SharpVision1 a) = maybeModified_ a (CardIdTarget $ toCardId a) do
+  getCardModifiers _ = cardModifiersMaybe do
     ensure isBasicInvestigation
     pure [AddSkillIcons [#intellect, #intellect]]
 

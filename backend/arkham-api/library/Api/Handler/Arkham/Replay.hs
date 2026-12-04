@@ -5,7 +5,7 @@ import Arkham.Game
 import Database.Esqueleto.Experimental
 import Entity.Arkham.LogEntry
 import Entity.Arkham.Step
-import Import hiding (delete, on, (<.), (==.))
+import Import hiding (delete, on, (<.), (<=.), (==.))
 
 data GetReplayJson = GetReplayJson
   { totalSteps :: Int
@@ -21,9 +21,16 @@ newtype ReplayId = ReplayId {id :: ArkhamGameId}
 getApiV1ArkhamGameReplayR :: ArkhamGameId -> Int -> Handler GetReplayJson
 getApiV1ArkhamGameReplayR gameId step = runDB do
   ge <- get404 gameId
+  {- Bounded by the game's own cursor, not "every step this game has".
+
+  An undo leaves the steps it reverted on disk so that a redo can return through
+  them ("Api.Arkham.Redo"), so a game can hold steps ABOVE the state it is
+  actually in. They describe a future that was taken back; folding their patches
+  into a replay would replay a history this game does not have. -}
   allChoices <- select do
     steps <- from $ table @ArkhamStep
     where_ $ steps.arkhamGameId ==. val gameId
+    where_ $ steps.step <=. val (arkhamGameStep ge)
     orderBy [asc steps.step]
     pure steps
   let gameJson = arkhamGameCurrentData ge

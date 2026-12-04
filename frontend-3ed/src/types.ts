@@ -251,3 +251,89 @@ export interface Game {
   // ally cards lying facedown on the board, each with the space it lies in
   bystanders?: [CardId, string][] | null
 }
+
+/* ------------------------------------------------------------- tracker ---
+
+   Bugs and feature requests. The tracker itself lives on the main site and is
+   shared with the card game -- one table, one numbering, one communication log
+   -- and third edition's reports are the ones filed with `product: '3ed'`.
+   They have a board of their own there, and this app reads and writes them
+   through the ordinary /api/v1/reports endpoints rather than any 3e-specific
+   ones. */
+
+export type ReportKind = 'bug' | 'feature'
+
+export type ReportStatus =
+  | 'new'
+  | 'todo'
+  | 'in-progress'
+  | 'ready-for-deploy'
+  | 'pending-deploy'
+  | 'blocked'
+  | 'done'
+  | 'declined'
+  | 'duplicate'
+
+/* The game a report was filed from. A third-edition report fills the same
+   fields from its table: `name` is the table's, `step` its version at filing,
+   `currentStep` its version now, and `tableId` stands where the card game's
+   `id` would. `tableId` and `exportUrl` are only sent to an admin -- an export
+   is the whole game state. */
+export interface ReportGame {
+  id: string | null
+  tableId: string | null
+  name: string | null
+  step: number | null
+  currentStep: number | null
+  exportUrl: string | null
+}
+
+export interface Report {
+  id: string
+  number: number
+  product: 'lcg' | '3ed'
+  kind: ReportKind
+  title: string
+  status: ReportStatus
+  // the account's name, or null where there is none left to show
+  author: string | null
+  authorAccount: boolean
+  blocking: boolean
+  hidden: boolean
+  duplicateOf: number | null
+  comments: number
+  // something has happened since you last looked; only ever true on one you follow
+  unread: boolean
+  following: boolean
+  subscribed: boolean
+  // the table it was filed from, where it was filed from one
+  game: ReportGame | null
+  createdAt: string
+  updatedAt: string
+}
+
+// one entry of the conversation: a reply (`comment`) or a move between columns
+export interface ReportLogEntry {
+  id: string
+  kind: 'comment' | 'status'
+  author: string | null
+  authorAccount: boolean
+  // written by whoever is fixing it, so it can read as an answer rather than a remark
+  admin: boolean
+  body: string | null
+  status: ReportStatus | null
+  createdAt: string
+}
+
+export interface ReportDetail {
+  report: Report
+  body: string
+  log: ReportLogEntry[]
+}
+
+export interface ReportsPage {
+  reports: Report[]
+  total: number
+  page: number
+  pageSize: number
+}

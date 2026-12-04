@@ -36,7 +36,7 @@ data TheCircleUndoneKey
   | TheGuardianOfTheTrapEmerged
   | TheInvestigatorsDiscoveredHowToOpenThePuzzleBox
   | TheGuardianOfTheTrapEmergedAndWasDefeated
-  | TheInvestigatorsKeptsTheirMementosHidden
+  | TheInvestigatorsKeptTheirMementosHidden
   | TheInvestigatorsWereInductedIntoTheInnerCircle
   | TheInvestigatorsSidedWithTheLodge
   | TheInvestigatorsSidedWithTheCoven
@@ -68,4 +68,20 @@ data TheCircleUndoneKey
   | ErynnJoinedTheInvestigators
   | TheCovenOfKeziahHoldsTheWorldInItsGrasp
   deriving stock (Show, Eq, Ord, Generic, Data)
-  deriving anyclass (ToJSON, FromJSON)
+  deriving anyclass ToJSON
+
+{- | Hand-written only so a game saved before the spelling was corrected still
+loads.
+
+'TheInvestigatorsKeptTheirMementosHidden' was spelled @Kepts@, and a campaign
+log that recorded it persists the constructor name verbatim -- bare (the form
+the client sends) and inside the tagged 'Arkham.CampaignLogKey.CampaignLogKey'
+form a saved game holds, whose generic branch parses its payload with this
+instance. Without the alias every Circle Undone game past Interlude III would
+fail to decode. Nothing writes the old spelling any more.
+-}
+instance FromJSON TheCircleUndoneKey where
+  parseJSON = \case
+    String "TheInvestigatorsKeptsTheirMementosHidden" ->
+      pure TheInvestigatorsKeptTheirMementosHidden
+    v -> genericParseJSON defaultOptions v

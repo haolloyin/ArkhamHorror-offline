@@ -606,8 +606,26 @@ defaultCampaignRunner msg a = case msg of
           & (stepL %~ maybe id const mstep)
           & (completedStepsL %~ completeStep (campaignStep attrs).unwrapScenario)
   SetCampaignStep step' -> pure $ updateAttrs a $ stepL .~ step'
+  {- | Replace the log, except for the parts a campaign seeds for itself.
+
+  'Arkham.Question.PickCampaignSettings' is asked from inside 'StartCampaign'
+  (above), and a campaign's own 'StartCampaign' runs its seeding first -- The
+  Innsmouth Conspiracy stocks @PossibleSuspects@ and @PossibleHideouts@ with all
+  six entries each, The Drowned City stocks the whole @RlyehMap@. Replacing
+  @recordedSets@ wholesale threw those away, so a partial campaign started with
+  pools the scenarios expect to be full already empty, and In Too Deep quietly
+  placed no Black Key.
+
+  Left-biased per KEY, not per entry: a set the answer names is the answer's
+  (the player has told us what that list looks like now), and one it says
+  nothing about keeps whatever the campaign seeded. Options have always merged
+  the same way. -}
   SetCampaignLog newLog ->
-    pure $ updateAttrs a $ logL %~ \oldLog -> newLog {campaignLogOptions = newLog.options <> oldLog.options}
+    pure $ updateAttrs a $ logL %~ \oldLog ->
+      newLog
+        { campaignLogOptions = newLog.options <> oldLog.options
+        , campaignLogRecordedSets = campaignLogRecordedSets newLog <> campaignLogRecordedSets oldLog
+        }
   SpendXP iid n -> do
     runMessage
       (ReportXp $ XpBreakdown [InvestigatorLoseXp iid $ XpDetail XpFromCardEffect "Spent Xp" n])

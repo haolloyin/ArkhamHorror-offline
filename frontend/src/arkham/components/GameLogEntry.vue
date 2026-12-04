@@ -27,11 +27,13 @@ const props = defineProps<{
   /* Whether this log can rewind the game. False in the replay viewer and for
      a spectator, where the control would be a lie. */
   canUndo?: boolean
+  /* The first game step of the scenario being played; see GameLog. */
+  scenarioFirstStep?: number | null
 }>()
 
 const emit = defineEmits<{
   toggle: [path: string, open: boolean]
-  undo: [step: number, label: string]
+  undo: [step: number, label: string, seq: number | null]
 }>()
 
 /* Phase banners reuse the tints from the phase rail in Scenario.vue, so the log
@@ -124,11 +126,18 @@ function toggle() {
    server rewrites its step to sit at whatever point was rolled back to -- so
    the step on a chat entry is not a rewind target, it is just where the line
    now sits. */
-const undoStep = computed(() =>
-  props.canUndo && props.depth === 0 && props.entry.step !== null && props.entry.kind !== 'Chat'
-    ? props.entry.step
-    : null,
-)
+/* An entry from an EARLIER scenario offers nothing either, however real its
+   step is. Undoing to it rewinds the campaign out of the scenario being played,
+   and its step has been reused since, so it no longer names this line (#6079).
+   A null floor means the log cannot say, and the server does the refusing. */
+const undoStep = computed(() => {
+  if (!props.canUndo || props.depth !== 0) return null
+  const step = props.entry.step
+  if (step === null || props.entry.kind === 'Chat') return null
+  const first = props.scenarioFirstStep
+  if (first !== null && first !== undefined && step < first) return null
+  return step
+})
 
 /* Flat text for the confirmation, which names the line being undone to. The
    parts are already rendered next to it, so this only needs to be recognisable
@@ -148,7 +157,11 @@ function entryLabel(entry: LogEntry): string {
 }
 
 function requestUndo() {
-  if (undoStep.value !== null) emit('undo', undoStep.value, entryLabel(props.entry))
+  /* The seq goes with the step so the server can check the step still belongs to
+     this row. Steps are reused after an undo, so the number alone is ambiguous
+     (#6079). */
+  if (undoStep.value !== null)
+    emit('undo', undoStep.value, entryLabel(props.entry), props.entry.seq || null)
 }
 </script>
 
@@ -191,7 +204,7 @@ function requestUndo() {
         :is-pinned="isPinned"
         :can-undo="canUndo"
         @toggle="(p, o) => emit('toggle', p, o)"
-        @undo="(st, l) => emit('undo', st, l)"
+        @undo="(st, l, sq) => emit('undo', st, l, sq)"
       />
     </ul>
 
@@ -296,7 +309,7 @@ function requestUndo() {
         :is-pinned="isPinned"
         :can-undo="canUndo"
         @toggle="(p, o) => emit('toggle', p, o)"
-        @undo="(st, l) => emit('undo', st, l)"
+        @undo="(st, l, sq) => emit('undo', st, l, sq)"
       />
     </ul>
   </li>

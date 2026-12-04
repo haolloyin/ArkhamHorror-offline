@@ -7,6 +7,7 @@ import { handleEmbeddedI18n, parseInput } from '@/arkham/i18n';
 import { localizeEngineText } from '@/arkham/engineText';
 import { formatCost } from '@/arkham/cost';
 import { abilityNeedsGhostModal } from '@/arkham/ghostAbility';
+import { investigatorPortraitChoices } from '@/arkham/investigatorChoices';
 import { choiceRequiresModal, MessageType, CardLabel, ChaosTokenLabel, type Message, type TargetLabel } from '@/arkham/types/Message';
 import { computed, inject, ref, watch, onMounted } from 'vue';
 import { imgsrc, formatContent } from '@/arkham/helpers';
@@ -605,6 +606,12 @@ const showChoices = computed(() => {
   if (choices.value.some((c) => abilityNeedsGhostModal(props.game, c))) {
     return true
   }
+  // An investigator-target prompt used to render nothing at all, leaving the
+  // investigator's card -- possibly in another seat's tab -- as its only
+  // affordance. #6085
+  if (investigatorPortraits.value.length > 0) {
+    return true
+  }
   return props.game.focusedChaosTokens.length > 0 || focusedCards.value.length > 0 || searchedCards.value.length > 0 || paymentAmountsLabel.value || amountsLabel.value
 })
 
@@ -741,6 +748,7 @@ const hasInnerContent = computed(() => {
     || paymentAmountsLabel.value
     || amountsLabel.value
     || (portraits.value.length > 0)
+    || (investigatorPortraits.value.length > 0)
 })
 
 onMounted(() => {
@@ -818,6 +826,11 @@ const portraitLabelImage = (investigatorId: string) => investigatorPortrait(prop
 const portraits = computed<[Message, number][]>(() =>
   choices.value.map((x: Message, i: number) => [x, i] as [Message, number]).filter(([choice,]) => choice.tag === "PortraitLabel")
 )
+
+// A bare investigator TargetLabel has no button of its own (see
+// `targetLabelHandledElsewhere`), and the card it points at may be sitting in
+// another seat's player tab, out of sight. Draw those as portraits too. #6085
+const investigatorPortraits = computed(() => investigatorPortraitChoices(props.game, props.playerId))
 
 const tarotLabels = computed(() =>
   choices.value.
@@ -1187,7 +1200,7 @@ const useCardPicker = computed(() => cardLabels.value.every(({ choice }) => !cho
             </div>
           </div>
 
-          <div v-if="portraits.length > 0" class="portraits">
+          <div v-if="portraits.length > 0 || investigatorPortraits.length > 0" class="portraits">
             <template v-for="([choice, index]) in portraits" :key="index">
               <template v-if="choice.tag === 'PortraitLabel'">
                 <div class="portrait">
@@ -1195,6 +1208,9 @@ const useCardPicker = computed(() => cardLabels.value.every(({ choice }) => !cho
                 </div>
               </template>
             </template>
+            <div v-for="pick in investigatorPortraits" :key="`target-${pick.index}`" class="portrait">
+              <img class="active" :src="portraitLabelImage(pick.investigatorId)" @click="choose(pick.index)" />
+            </div>
           </div>
 
           <div v-if="hasQuestionImage && questionChoices.length > 0" class="choices-wrapper">

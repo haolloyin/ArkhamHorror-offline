@@ -31,7 +31,12 @@ import CampaignLogSpecialRules from '@/arkham/components/CampaignLogSpecialRules
 import CampaignLogRecordedSets from '@/arkham/components/CampaignLogRecordedSets.vue'
 import CampaignLogInvestigatorSection from '@/arkham/components/CampaignLogInvestigatorSection.vue'
 import CampaignLogPartners from '@/arkham/components/CampaignLogPartners.vue'
-import { achievementCatalog, activeAchievementPart, type AchievementPart } from '@/arkham/achievements'
+import {
+  achievementCatalog,
+  activeAchievementPart,
+  standaloneAchievementEntries,
+  type AchievementPart,
+} from '@/arkham/achievements'
 import { narrativeEntry, narrativeOf, narrativeTitle } from '@/arkham/composables/useNarrative'
 import CampaignLogChaosBag from '@/arkham/components/CampaignLogChaosBag.vue'
 import CampaignLogUltimatumsAndBoons from '@/arkham/components/CampaignLogUltimatumsAndBoons.vue'
@@ -68,8 +73,13 @@ const activeTab = ref<LogTab>('log')
 const achievements = ref<Achievement[]>([])
 // User-wide rows (any game) for checklist progress checkmarks.
 const userAchievements = ref<Achievement[]>([])
+/* A standalone game has no campaign, so the campaign filter finds nothing and
+ * the tab would never render. Such a game can still earn a Standalone-Mode
+ * achievement, and those are keyed by scenario instead (#6127). */
 const campaignAchievementEntries = computed(() =>
-  achievementCatalog.filter((entry) => entry.campaignId === props.game.campaign?.id)
+  props.game.campaign
+    ? achievementCatalog.filter((entry) => entry.campaignId === props.game.campaign?.id)
+    : standaloneAchievementEntries(props.game.scenario?.id)
 )
 const achievementsEnabled = computed(() =>
   !!props.game.settings.settingsAchievementsEnabled && campaignAchievementEntries.value.length > 0
@@ -1137,6 +1147,7 @@ onUnmounted(() => {
           :achievements="achievements"
           :user-achievements="userAchievements"
           :campaign-id="game.campaign?.id"
+          :standalone-scenario-id="game.scenario?.id"
           :part="activeCampaignPart"
         />
 

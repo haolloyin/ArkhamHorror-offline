@@ -219,6 +219,7 @@ instance HasAbilities Agenda where
 
 instance HasModifiersFor Agenda where
   getModifiersFor (Agenda a) = getModifiersFor a
+  getCardModifiers (Agenda a) = getCardModifiers a
 
 instance Be AgendaAttrs AgendaMatcher where
   be = AgendaWithId . agendaId

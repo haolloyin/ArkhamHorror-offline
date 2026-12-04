@@ -12,7 +12,10 @@ export type CampaignScenario = {
 
 export type RecordableEntry =
   { tag: "Recorded", value: string } |
-  { tag: "CrossedOut", value: string }
+  { tag: "CrossedOut", value: string } |
+  /* The circled item of a printed list -- the one the campaign log rings
+     rather than ticks, e.g. Innsmouth's kidnapper and their hideout. */
+  { tag: "Circled", value: string }
 
 export type RecordableSet = { recordable: string, entries: RecordableEntry[] }
 
@@ -25,7 +28,16 @@ export type CampaignLogSettings =
     keys: Key[],
     counts: Record<string, number>,
     sets: Record<string, RecordableSet>,
-    options: CampaignOption[]
+    options: CampaignOption[],
+    /* Per-investigator supplies, for campaigns that keep state on the
+       investigator rather than in the log -- The Forgotten Age buys them in its
+       prologue and reads them for the rest of the campaign. Applied as
+       `PickSupply`. */
+    supplies?: Record<string, string[]>,
+    /* The campaign's own metadata blob. Raw, because each campaign owns its
+       shape: The Forgotten Age keeps supplyPoints, yithians and
+       expeditionLeader here. */
+    meta?: Record<string, unknown>
   }
 
 type Predicate =
@@ -42,6 +54,8 @@ type SettingCondition =
   { type: "or", content: SettingCondition[] } |
   { type: "not", content: SettingCondition } |
   { type: "nor", content: SettingCondition[] }
+
+export type SupplyChoice = { key: string, content: string, max?: number }
 
 export type Recordable = { key: string, content: string, ifRecorded?: SettingCondition[], anyRecorded?: SettingCondition[] }
 
@@ -72,7 +86,23 @@ export type CampaignSetting = CrossOutSetting |
   { type: "SetRecordable", key: string, ckey: string,recordable: string, content: string, ifRecorded?: SettingCondition[], anyRecorded?: SettingCondition[] } |
   { type: "ChooseRecordable", key: string, ckey: string, recordable: string, content: Recordable[], ifRecorded?: SettingCondition[], anyRecorded?: SettingCondition[] } |
   { type: "ChooseRecordables", key: string, ckey: string, recordable: string, content: Recordable[], ifRecorded?: SettingCondition[], anyRecorded?: SettingCondition[] } |
-  { type: "ForceRecorded", key: string, ckey: string, recordable: string, content: string, ifRecorded?: SettingCondition[], anyRecorded?: SettingCondition[] }
+  { type: "ForceRecorded", key: string, ckey: string, recordable: string, content: string, ifRecorded?: SettingCondition[], anyRecorded?: SettingCondition[] } |
+  /* The whole printed list, with exactly one entry circled. Writes every
+     `content` entry as Recorded and the chosen one as Circled, so a set the
+     campaign seeds in full stays full. */
+  { type: "CircleRecordable", key: string, ckey: string, recordable: string, content: Recordable[], ifRecorded?: SettingCondition[], anyRecorded?: SettingCondition[] } |
+  /* Per-investigator controls. The settings form is the continuation of the
+     same `chooseDecks` barrier, so the investigators are already known by the
+     time it renders. `content` lists the selectable values; `metaKey` names the
+     field inside the campaign's metadata blob. */
+  /* `content[].max` is how many of that supply one investigator may hold.
+     Provisions, Medicine and Gasoline stack (see `availableSupply` in
+     Campaigns/TheForgottenAge/Helpers.hs); everything else is one-each, and
+     omitting `max` means one. */
+  { type: "InvestigatorSupplies", key: string, content: SupplyChoice[], ifRecorded?: SettingCondition[], anyRecorded?: SettingCondition[] } |
+  { type: "InvestigatorMetaNum", key: string, metaKey: string, min?: number, max?: number, ifRecorded?: SettingCondition[], anyRecorded?: SettingCondition[] } |
+  { type: "InvestigatorMetaFlag", key: string, metaKey: string, ifRecorded?: SettingCondition[], anyRecorded?: SettingCondition[] } |
+  { type: "ChooseInvestigatorMeta", key: string, metaKey: string, ifRecorded?: SettingCondition[], anyRecorded?: SettingCondition[] }
 
 const inactiveCondition = (campaignLog: CampaignLogSettings, condition: SettingCondition): boolean => {
   if (condition.type === 'key') {

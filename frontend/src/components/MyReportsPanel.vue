@@ -35,6 +35,9 @@ const unread = computed(() => props.reports.filter((report) => report.unread).le
           <span class="meta">
             <ReportStatusTag :status="report.status" small />
             <span class="number">#{{ report.number }}</span>
+            <!-- Your own list is the one place both games' reports sit
+                 together, so it is the one place a row has to say which. -->
+            <span v-if="report.product === '3ed'" class="product">{{ $t('reports.product.3ed') }}</span>
             <span v-if="report.comments > 0"><font-awesome-icon icon="comment" /> {{ report.comments }}</span>
           </span>
         </RouterLink>
@@ -65,6 +68,18 @@ a {
   align-items: baseline;
   display: flex;
   gap: 6px;
+}
+
+/* A quiet stamp, not a status: which game a report is about never changes, so
+   it should not draw the eye the way the column it is in does. */
+.product {
+  border: 1px solid var(--box-border);
+  border-radius: 3px;
+  font-size: 0.72em;
+  letter-spacing: 0.04em;
+  opacity: 0.7;
+  padding: 1px 4px;
+  text-transform: uppercase;
 }
 
 .title {

@@ -1,5 +1,10 @@
 module Arkham.Scenario.Scenarios.TheFeastOfHemlockVale.TheTwistedHollow (theTwistedHollow) where
 
+import Arkham.Achievement (
+  Achievement (TheFeastOfHemlockValeAchievement),
+  TheFeastOfHemlockValeAchievement (WaitTheresNoShroudedShrine),
+  earnAchievement,
+ )
 import Arkham.Act.CardDefs.TheFeastOfHemlockVale.TheTwistedHollow qualified as Acts
 import Arkham.Agenda.CardDefs.TheFeastOfHemlockVale.TheTwistedHollow qualified as Agendas
 import Arkham.Agenda.Sequence qualified as AS
@@ -94,6 +99,19 @@ instance HasChaosTokenValue TheTwistedHollow where
     Tablet -> pure $ toChaosTokenValue attrs Tablet 3 4
     ElderThing -> pure $ toChaosTokenValue attrs ElderThing 4 5
     otherFace -> getChaosTokenValue iid otherFace attrs
+
+{- | Earn "Wait, There's No Shrouded Shrine?" at Darkness Level 10 or more.
+
+The printed text asks for Standalone Mode, so say so rather than leaning on the
+fact that campaign mode cannot reach 10 (Deepening Dark defeats every
+investigator at Darkness Level 6): that is an agenda's behaviour, not this
+achievement's condition. 'earnAchievement' handles the rest of the gating --
+tracking enabled, and the scenario named in 'achievementStandaloneScenarios'.
+-}
+checkShroudedShrine :: ReverseQueue m => Int -> m ()
+checkShroudedShrine darknessLevel =
+  when (darknessLevel >= 10) $ whenM getIsStandalone do
+    earnAchievement $ TheFeastOfHemlockValeAchievement WaitTheresNoShroudedShrine
 
 tabletEffect :: ReverseQueue m => InvestigatorId -> m ()
 tabletEffect iid = do
@@ -425,6 +443,25 @@ instance RunMessage TheTwistedHollow where
           endOfScenario
         _ -> error "invalid resolution"
       pure s
+    {- "Wait, There's No Shrouded Shrine?" -- the one Hemlock Vale achievement
+    that asks for Standalone Mode, so it lives here rather than with the rest in
+    Arkham.Campaign.Campaigns.TheFeastOfHemlockVale.Achievements: a standalone
+    game has no campaign entity, and nothing dispatches that module without one.
+
+    Checked the moment the level REACHES 10, so the player sees it during the
+    run rather than only at the ending, AND again at the end of the game, which
+    catches a table that was already past 10 (an import, or a game restored from
+    a save). Re-fires are deduped by the API layer.
+
+    The scenario's own handler runs before Arkham.Scenario.Runner applies the
+    tokens, so the new level is worked out rather than read back.
+    -}
+    PlaceTokens _ ScenarioTarget DarknessLevel n -> do
+      checkShroudedShrine $ attrs.token DarknessLevel + n
+      TheTwistedHollow <$> liftRunMessage msg attrs
+    EndOfGame _ -> do
+      checkShroudedShrine $ attrs.token DarknessLevel
+      TheTwistedHollow <$> liftRunMessage msg attrs
     CheckForRemainingInvestigators -> do
       is2B <- selectAny $ AgendaWithSequence $ AS.Sequence 3 AS.B
       if is2B

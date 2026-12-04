@@ -1,5 +1,15 @@
 import { getToken } from '@/authToken'
-import type { Catalog, TableSummary, TableView, User, GameMode } from '@/types'
+import type {
+  Catalog,
+  GameMode,
+  Report,
+  ReportDetail,
+  ReportKind,
+  ReportsPage,
+  TableSummary,
+  TableView,
+  User,
+} from '@/types'
 
 export class ApiError extends Error {
   constructor(
@@ -68,13 +78,78 @@ export const debug = (id: string, action: { tag: string; contents?: unknown }) =
 export const undo = (id: string) => request<TableView>('POST', `/3ed/tables/${id}/undo`, {})
 // the whole table, engine state included: what a debug file holds and a filed bug uploads
 export const exportTable = (id: string) => request<unknown>('GET', `/3ed/tables/${id}/export`)
-export const fileBug = (id: string) => request<{ url: string }>('POST', `/3ed/tables/${id}/file-bug`, {})
 
-// The tracker lives on the main site and is shared with Arkham, so a report
-// filed here carries the table and its export in the text rather than a game
-// reference: `gameId` on a report is an Arkham game, and a 3e table is not one.
-export const createReport = (report: { kind: string; title: string; body: string; blocking?: boolean }) =>
-  request<{ report: { number: number } }>('POST', '/reports', report)
+/* File a report with this table attached, in one call. The server takes the
+   export itself and puts the table's name, its version and the export's URL on
+   the report's own columns -- so the report is shaped like a card-game one, and
+   the export stays admin-only rather than sitting as a link in the body. Only
+   a player at the table may; `product: '3ed'` is the server's to decide here. */
+export const fileBug = (
+  id: string,
+  report: { kind: ReportKind; title: string; body: string; blocking?: boolean },
+) => request<ReportDetail>('POST', `/3ed/tables/${id}/file-bug`, report)
+
+/* ---------------------------------------------------------- the tracker ---
+
+   One tracker, shared with the card game: the same table, the same numbering
+   and the same endpoints. `product: '3ed'` is what puts a report on third
+   edition's board instead of the card game's, and what these reads ask for.
+
+   A report about a table is filed through `fileBug` instead, which attaches it.
+   This one is for a report about nothing in particular. */
+
+const PRODUCT = '3ed'
+
+export const createReport = (report: {
+  kind: ReportKind
+  title: string
+  body: string
+  blocking?: boolean
+}) => request<ReportDetail>('POST', '/reports', { ...report, product: PRODUCT })
+
+/* `status` is a single column, or 'open' (the default), 'closed' or 'all'.
+   Only third edition's reports: the card game's are a different board and
+   nothing here could act on one. */
+export const listReports = (params: { status?: string; q?: string; page?: number } = {}) => {
+  const query = new URLSearchParams({ product: PRODUCT })
+  if (params.status) query.set('status', params.status)
+  if (params.q) query.set('q', params.q)
+  if (params.page && params.page > 1) query.set('page', String(params.page))
+  return request<ReportsPage>('GET', `/reports?${query}`)
+}
+
+/* The reports you follow -- filed or replied to -- across both games, so this
+   one is filtered here rather than by the server. */
+export const myReports = async (): Promise<Report[]> => {
+  const all = await request<Report[]>('GET', '/reports/mine')
+  return all.filter((r) => r.product === PRODUCT)
+}
+
+/* Third edition's reports that look like what is being typed, for the
+   "already reported?" panel on the filing form. Ranked on the server by how
+   many of the typed words each report uses; closed ones are included, because
+   "fixed already" is an answer and it is not on the open list. */
+export const similarReports = (q: string) =>
+  request<Report[]>('GET', `/reports/similar?${new URLSearchParams({ q, product: PRODUCT })}`)
+
+export const getReport = (number: number) => request<ReportDetail>('GET', `/reports/${number}`)
+
+export const commentOnReport = (number: number, body: string) =>
+  request<ReportDetail>('POST', `/reports/${number}/comments`, { body })
+
+/* "I have read this." Clears the unread mark that the list draws, and the one
+   the main site's nav badge counts. Fire-and-forget: a mark that fails to save
+   is a report that still says it has news, which is the harmless direction. */
+export const markReportSeen = (number: number) =>
+  request<unknown>('POST', `/reports/${number}/seen`, {}).catch(() => undefined)
+
+/* Ask for a closed report to be looked at again, with the reply saying why.
+   Anyone signed in may: "this is still happening" is usually said by somebody
+   other than whoever filed it. The reply and the move are one request so the
+   conversation reads in the order it happened. */
+export const reopenReport = (number: number, body: string) =>
+  request<ReportDetail>('POST', `/reports/${number}/reopen`, { body })
+
 export const importTable = (table: unknown) => request<TableView>('POST', '/3ed/tables/import', table)
 
 // same origin as the page, http(s) -> ws(s), and `?token=` auth (the GET upgrades)

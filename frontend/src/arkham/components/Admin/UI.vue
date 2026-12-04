@@ -23,6 +23,7 @@ const sections = [
   { key: 'notifications', path: '/admin/notifications', label: 'admin.notifications', icon: 'bullhorn' },
   { key: 'submissions', path: '/admin/submissions', label: 'admin.submissions', icon: 'clipboard-check' },
   { key: 'board', path: '/admin/board', label: 'admin.board', icon: 'table-columns' },
+  { key: 'board3ed', path: '/admin/board-3ed', label: 'admin.board3ed', icon: 'dice-d20' },
   { key: 'users', path: '/admin/users', label: 'admin.users', icon: 'user-gear' },
 ] as const
 
@@ -33,10 +34,17 @@ const byRouteName: Record<string, string> = {
   AdminNotifications: 'notifications',
   AdminSubmissions: 'submissions',
   AdminBoard: 'board',
+  AdminBoard3ed: 'board3ed',
   AdminUsers: 'users',
 }
 
 const selected = computed(() => byRouteName[String(route.name)] ?? 'dashboard')
+
+/* A section that is a board rather than a document: it fills the scroll area
+ * exactly and scrolls inside itself. Both boards are one, named here rather
+ * than compared against a single key, since the second board was the same page
+ * at a second address and asking for `board` alone left it without a height. */
+const fills = computed(() => selected.value === 'board' || selected.value === 'board3ed')
 
 /* Only ever used at narrow widths, where the rail is off-canvas. Closed again on
  * every navigation: the thing you opened it to reach is now on screen behind it. */
@@ -108,7 +116,7 @@ async function navigateTo(path: string) {
         <div class="admin-scroll">
           <RouterView v-slot="{ Component }">
             <Transition name="admin-route" mode="out-in">
-              <main class="admin-content" :class="{ fills: selected === 'board' }" :key="selected">
+              <main class="admin-content" :class="{ fills }" :key="selected">
                 <Suspense>
                   <component :is="Component" />
                   <template #fallback>

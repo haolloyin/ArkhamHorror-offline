@@ -45,11 +45,13 @@ tabooList19Modify cdef = case toCardCode cdef of
 
 tabooList20Modify :: CardDef -> CardDef
 tabooList20Modify cdef = case toCardCode cdef of
+  -- Counterspell (2): the taboo swaps only the token set. "during a skill test
+  -- at your location" is untouched, so keep the printed window's scope.
   "04110" ->
     cdef
       { cdFastWindow =
           Just
-            $ RevealChaosToken #when You
+            $ RevealChaosToken #when (affectsOthers Anyone)
             $ IsSymbol
             <> ChaosTokenFaceIsNot #autofail
       }

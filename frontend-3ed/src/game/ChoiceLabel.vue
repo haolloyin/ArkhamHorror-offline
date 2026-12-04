@@ -7,6 +7,7 @@ import MythosTok from '@/game/MythosTok.vue'
 import { zoom, zoomFlip } from '@/game/overlays'
 import Tok from '@/game/Tok.vue'
 import { FOCUS, show } from '@/game/util'
+import WarnIcon from '@/game/WarnIcon.vue'
 import type { CardId, Tagged } from '@/types'
 
 // compact: an investigator named in passing -- traded with, attacked, chosen to
@@ -43,11 +44,20 @@ const text = computed((): string | null => {
     case 'InvestigatorLabel':
     case 'SkillLabel':
     case 'TokenLabel':
+    case 'NotedLabel':
       return null
     default:
       return show(l)
   }
 })
+
+/* An advisory the engine attached to a choice: the label underneath is whatever it
+would have been, so it is rendered by recursing rather than re-handled here. */
+const noted = computed(() =>
+  props.label.tag === 'NotedLabel'
+    ? { label: props.label.contents[0] as Tagged, note: props.label.contents[1] as string }
+    : null,
+)
 
 const cards = computed(() =>
   props.label.tag === 'CardsLabel'
@@ -76,7 +86,16 @@ const inv = computed(() => {
 </script>
 
 <template>
-  <template v-if="text !== null">{{ text }}</template>
+  <template v-if="noted"
+    ><ChoiceLabel :label="noted.label" :compact="compact" /><span
+      class="choice-warn"
+      data-tip="Heads up"
+      :data-tip-body="noted.note"
+      :aria-label="noted.note"
+      role="img"
+      ><WarnIcon /></span
+  ></template>
+  <template v-else-if="text !== null">{{ text }}</template>
   <!-- a skill is the focus token that sits on it, which says it without the word -->
   <template v-else-if="label.tag === 'SkillLabel'"
     ><Tok :name="FOCUS[label.contents] ?? 'focus-lore'" :title="`${label.contents} focus`" :size="30" /></template

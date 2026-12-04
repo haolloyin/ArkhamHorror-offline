@@ -23,6 +23,12 @@ data ComponentActionDef = ComponentActionDef
 data Reaction = Reaction {key :: Text, label :: Text, messages :: [Message]}
   deriving stock Generic
 
+{- | Which of a component's action lists an index addresses. Both lists count from
+zero, so the slot is what tells them apart.
+-}
+data ActionSlot = ComponentSlot Int | FreeSlot Int
+  deriving stock (Show, Eq)
+
 -- | What is about to be put down on the board, for a card that may stop it.
 data Placement = PlacingDoom | PlacingMonster CardId
   deriving stock (Show, Eq)
@@ -42,6 +48,11 @@ data AssetBehavior = AssetBehavior
   , freeActions :: [ComponentActionDef]
   {- ^ what a card printed "during your turn, you may ..." offers: it costs none of
   their actions and stays available once both are spent.
+  -}
+  , actionWarning :: CardId -> InvestigatorId -> ActionSlot -> GameM (Maybe Text)
+  {- ^ an advisory on one of the two action lists above, read when the prompt is
+  built. For an action that is legal and payable but would not do what it reads as
+  doing in this position -- On the Lam against none but epic monsters.
   -}
   , encounterAbilities :: [ComponentActionDef]
   {- ^ what a card printed "Encounter:" offers in place of the encounter its owner
@@ -249,6 +260,7 @@ defaultAssetBehavior =
     , componentActions = []
     , stopsPlacement = \_ _ _ _ -> pure []
     , freeActions = []
+    , actionWarning = \_ _ _ -> pure Nothing
     , encounterAbilities = []
     , reckoning = Nothing
     , reactions = \_ _ -> pure []
@@ -413,8 +425,11 @@ data MonsterBehavior = MonsterBehavior
   , afterAttack :: CardId -> InvestigatorId -> GameM [Message]
   -- ^ what it does to the investigator it has just attacked
   , afterDefeated :: CardId -> Source -> GameM [Message]
-  {- ^ what it leaves behind, or exacts, as it goes. The source says who finished
-  it: an investigator means an attack action, which is what most of them ask for.
+  {- ^ what it leaves behind, or exacts, however it went down. The source says
+  only what landed the last point, which is not the same as who defeated it: a
+  card that adds damage during an attack action (Lita Chantler) supplies its own,
+  so anything printing "as part of an attack action" wants
+  'afterDefeatedInAttack' instead.
   -}
   , afterEngaged :: CardId -> InvestigatorId -> GameM [Message]
   -- ^ what it does to whoever it has just closed with
@@ -438,6 +453,12 @@ data MonsterBehavior = MonsterBehavior
   , afterDamagedInAttack :: CardId -> InvestigatorId -> GameM [Message]
   {- ^ what it exacts for being damaged by an attack action, asked whether or not
   that damage finished it ("even if you defeat it" -- Gluttonous Giant)
+  -}
+  , afterDefeatedInAttack :: CardId -> InvestigatorId -> GameM [Message]
+  {- ^ what it leaves behind, or exacts, for having been defeated as part of an
+  attack action -- the phrase every monster-side Reward prints. Asked of a monster
+  already off the board, and deliberately indifferent to which source landed the
+  last point, since a card that adds damage during the action supplies its own.
   -}
   , afterExhausted :: CardId -> GameM [Message]
   -- ^ what it does to itself on being exhausted (Crashing Specter)
@@ -472,6 +493,7 @@ defaultMonsterBehavior =
     , afterAnotherDefeated = \_ _ _ -> pure []
     , afterAttackAction = \_ _ _ -> pure []
     , afterDamagedInAttack = \_ _ -> pure []
+    , afterDefeatedInAttack = \_ _ -> pure []
     , afterExhausted = \_ -> pure []
     , afterDisengage = \_ _ -> pure []
     , holdsItsQuarry = False
@@ -530,6 +552,8 @@ data CodexBehavior = CodexBehavior
   , componentActions :: [ComponentActionDef]
   , freeActions :: [ComponentActionDef]
   -- ^ what the card offers during a turn without spending an action
+  , actionWarning :: CodexEntry -> InvestigatorId -> ActionSlot -> GameM (Maybe Text)
+  -- ^ as 'AH3e.Engine.Behavior.AssetBehavior', for one of the two lists above
   , investigatorClueReplacement :: CodexEntry -> InvestigatorId -> Int -> GameM (Maybe [Message])
   {- ^ what happens instead when an investigator would gain clues; the first card
   to answer wins (Nightmare Plague takes them onto itself)
@@ -599,6 +623,7 @@ defaultCodexBehavior =
     , sheetDoomReplacement = \_ _ -> pure Nothing
     , componentActions = []
     , freeActions = []
+    , actionWarning = \_ _ _ -> pure Nothing
     , investigatorClueReplacement = \_ _ _ -> pure Nothing
     , tokenDrawn = \_ _ _ -> pure []
     , reactions = \_ _ _ -> pure []
@@ -618,6 +643,8 @@ defaultCodexBehavior =
 
 data InvestigatorBehavior = InvestigatorBehavior
   { componentActions :: [ComponentActionDef]
+  , actionWarning :: InvestigatorId -> ActionSlot -> GameM (Maybe Text)
+  -- ^ as 'AH3e.Engine.Behavior.AssetBehavior', for the list above
   , reactions :: InvestigatorId -> Trigger -> GameM [Reaction]
   , testOptions :: InvestigatorId -> TestState -> GameM [Reaction]
   -- ^ what the sheet itself offers while its investigator's test resolves
@@ -664,6 +691,7 @@ defaultInvestigatorBehavior :: InvestigatorBehavior
 defaultInvestigatorBehavior =
   InvestigatorBehavior
     { componentActions = []
+    , actionWarning = \_ _ -> pure Nothing
     , reactions = \_ _ -> pure []
     , testOptions = \_ _ -> pure []
     , mayTakeEngagement = False

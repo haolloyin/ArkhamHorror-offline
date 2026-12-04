@@ -13,11 +13,11 @@ steadfast :: SkillCard Steadfast
 steadfast = skill Steadfast Cards.steadfast
 
 instance HasModifiersFor Steadfast where
-  getModifiersFor (Steadfast attrs) = do
+  getCardModifiers (Steadfast attrs) = do
     remainingHealth <- field InvestigatorRemainingHealth attrs.owner
     remainingSanity <- field InvestigatorRemainingSanity attrs.owner
     let total = remainingHealth + remainingSanity
-    addSkillIconsWhen attrs (total >= 5)
+    cardSkillIconsWhen (total >= 5)
       $ if total >= 10
         then [#willpower, #willpower, #combat, #combat]
         else [#willpower, #combat]

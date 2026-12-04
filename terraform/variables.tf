@@ -162,6 +162,45 @@ variable "app_archive_sweep" {
   default     = false
 }
 
+variable "app_discord_invite_url" {
+  description = <<-EOT
+    The community Discord invite (DISCORD_INVITE_URL), handed to the client by
+    `GET /api/v1/site-settings` and shown as the Community panel on the home
+    page. Empty -- the default -- and the panel is simply not rendered, which is
+    what development and the offline package get.
+
+    A typed variable rather than an `app_secrets` key because it is a public
+    link, not a secret, and it should read as a plain diff in `terraform plan`
+    when it is rotated. Changing it rewrites the pod template, so the apply
+    rolls the pods itself.
+  EOT
+  type        = string
+  default     = ""
+}
+
+variable "app_third_edition_url" {
+  description = <<-EOT
+    Where the Arkham Horror third edition app is served
+    (THIRD_EDITION_URL) -- `https://3ed.arkhamhorror.app` once it is worth
+    pointing players at. Handed to the client by
+    `GET /api/v1/site-settings` and shown to signed-in players as a panel on the
+    home page. Empty -- the default -- and the panel is not rendered, which is
+    how 3ed stays unlinked while it is still being tested, and what development
+    and the offline package get since neither serves it.
+
+    A typed variable rather than an `app_secrets` key for the same reasons as
+    `app_discord_invite_url`: a public link, not a secret, and it should read as
+    a plain diff in `terraform plan`. Changing it rewrites the pod template, so
+    the apply rolls the pods itself.
+
+    The two apps already share accounts, so nothing but the origin is needed:
+    one `arkham-token` cookie on the parent domain and one user table. The
+    subdomain itself is set up in `ingress.tf`.
+  EOT
+  type        = string
+  default     = ""
+}
+
 variable "app_invite_only" {
   description = <<-EOT
     Closes the site to new accounts (INVITE_ONLY). `POST /api/v1/register`

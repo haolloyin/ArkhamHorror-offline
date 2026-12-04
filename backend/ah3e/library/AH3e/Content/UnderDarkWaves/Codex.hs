@@ -18,17 +18,15 @@ import AH3e.Types.State
 import Data.Map.Strict qualified as Map
 
 {- | "Take card N (the epic monster) and spawn it at ...". The card waits in the
-set-aside pile, and a card that asks for one already in play gets nothing.
+set-aside pile, and a card that asks for one already in play gets nothing. It
+stays set aside until the placement resolves, because a state trigger reading
+`heldBackStill` in between would otherwise find it in no pile at all.
 -}
 spawnHeldBack :: CardCode -> SpaceId -> GameM [Message]
 spawnHeldBack code sid = do
   aside <- use (#decks . #setAside)
   found <- filterM (fmap (== code) . cardCode) aside
-  case take 1 found of
-    [cid] -> do
-      #decks . #setAside %= filter (/= cid)
-      pure [PlaceMonster cid sid Ready]
-    _ -> pure []
+  pure [PlaceMonster cid sid Ready | cid <- take 1 found]
 
 -- | Whether that epic monster is on the board.
 inPlay :: CardCode -> GameM Bool

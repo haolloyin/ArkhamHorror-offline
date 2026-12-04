@@ -1,6 +1,6 @@
 module Arkham.Skill.Cards.KnowTheExit (knowTheExit) where
 
-import Arkham.Helpers.Modifiers (maybeModified_, ModifierType(..))
+import Arkham.Helpers.Modifiers (ModifierType (..))
 import Arkham.Helpers.SkillTest (getSkillTestAction)
 import Arkham.Skill.Cards qualified as Cards
 import Arkham.Skill.Import.Lifted
@@ -13,7 +13,7 @@ knowTheExit :: SkillCard KnowTheExit
 knowTheExit = skill KnowTheExit Cards.knowTheExit
 
 instance HasModifiersFor KnowTheExit where
-  getModifiersFor (KnowTheExit a) = maybeModified_ a a.cardId do
+  getCardModifiers _ = cardModifiersMaybe do
     mAction <- lift getSkillTestAction
     guard $ mAction `elem` [Just #fight, Just #evade]
     pure [AddSkillIcons [#wild, #wild]]

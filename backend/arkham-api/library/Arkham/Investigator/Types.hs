@@ -638,6 +638,7 @@ instance HasModifiersFor Investigator where
       TransfiguredForm inner -> withInvestigatorCardCode inner \(SomeInvestigator @a) ->
         getModifiersFor (investigatorFromAttrs @a (asFormAttrs $ toAttrs a))
       _ -> getModifiersFor a
+  getCardModifiers (Investigator a) = getCardModifiers a
 
 instance HasChaosTokenValue Investigator where
   getChaosTokenValue iid chaosTokenFace (Investigator a) =

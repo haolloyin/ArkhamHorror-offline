@@ -423,6 +423,7 @@ instance HasAbilities Location where
 
 instance HasModifiersFor Location where
   getModifiersFor (Location a) = getModifiersFor a
+  getCardModifiers (Location a) = getCardModifiers a
 
 instance Entity Location where
   type EntityId Location = LocationId

@@ -13,7 +13,7 @@ confidence :: SkillCard Confidence
 confidence = skill Confidence Cards.confidence
 
 instance HasModifiersFor Confidence where
-  getModifiersFor (Confidence a) = maybeModified_ a a.cardId do
+  getCardModifiers _ = cardModifiersMaybe do
     cb <- lift getChaosBag
     guard $ length cb.totalRevealed > 1
     pure [AddSkillIcons $ replicate (min 3 $ length cb.totalRevealed - 1) #wild]

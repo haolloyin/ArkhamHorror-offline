@@ -69,6 +69,7 @@ import Amazonka.S3 (
 import Amazonka.S3.GetObject (getObjectResponse_body)
 import Amazonka.S3.PutObject (putObject_contentType)
 import Api.Arkham.Helpers (ApiResponse (..), publishFromApp)
+import Api.Arkham.Redo (dropRedo)
 import Codec.Compression.GZip qualified as GZip
 import Conduit (sinkFile)
 import Control.Concurrent (forkIO, threadDelay)
@@ -503,6 +504,12 @@ archiveGame app cfg env gameId = either (Left . reason) id <$> tryAny go
                         rawExecute
                           "DELETE FROM arkham_steps WHERE arkham_game_id = ? AND step <= ?"
                           [gameParam gameId, PersistInt64 (fromIntegral topStep)]
+                        {- A pending redo goes with them. It holds a whole copy of
+                        the game ("Api.Arkham.Redo") and the steps it would have
+                        returned through have just gone to the bucket, so it is
+                        now both unusable and the largest thing left behind by a
+                        game nobody has touched in six months. -}
+                        void $ dropRedo gameId
                         void
                           $ P.upsertBy
                             (UniqueGameArchive gameId)

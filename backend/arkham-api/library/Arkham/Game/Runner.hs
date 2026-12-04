@@ -2066,7 +2066,21 @@ runGameMessage msg g = case msg of
         EncounterCard ec -> push $ AddToEncounterDiscard ec
         VengeanceCard vc -> handleCard vc
 
-    handleCard =<< getCard cardId
+    {- A card that is in play is an entity, and the discard pile is not where it
+    lives: AddToDiscard alone leaves the asset in the play area with its card id
+    also in the discard, so one card shows up twice (#6110; the hollow pile's
+    twin is #6041). Hand it to the entity's own Discard instead, which runs the
+    WouldBeDiscarded batch, the leave-play windows, slots and attachments. -}
+    inPlay <-
+      concat
+        <$> sequence
+          [ map AssetTarget <$> select (AssetWithCardId cardId)
+          , map EventTarget <$> select (EventWithCardId cardId)
+          , map SkillTarget <$> select (SkillWithCardId cardId)
+          ]
+    case inPlay of
+      (target : _) -> push $ Discard Nothing GameSource target
+      [] -> handleCard =<< getCard cardId
     pure g
   Msg.PlaceUnderneath _ cards -> do
     pure
@@ -2924,7 +2938,13 @@ runGameMessage msg g = case msg of
                           Just c -> do
                             ok <- passesCriteria st.investigator Nothing st.source st.source [] c
                             pure $ if ok then Just opt else Nothing
-                    let blocked = any (\opt -> opt.kind == BlockingOptionKind) opts'
+                    {- A pre-original option is a rider on what the original option
+                    does (Lie in Wait's "+1 damage", Ice Pick 3's "+1 clue"), so it has
+                    to be settled first. Offered as a sibling it can be ordered after
+                    the original, and the lone option left behind is then dropped in
+                    silence -- which reads as the rider never having fired (#6088). -}
+                    let blocked =
+                          any (\opt -> opt.kind `elem` [BlockingOptionKind, PreOriginalOptionKind]) opts'
                     pid <- getPlayer st.investigator
                     let
                       choices =
@@ -2985,12 +3005,15 @@ runGameMessage msg g = case msg of
   RemoveFromGame (AssetTarget aid) -> do
     fieldMay AssetCard aid >>= \case
       Nothing -> pure g
-      Just card ->
+      Just card -> do
+        -- `fieldMay` still answers from `gameActionRemovedEntities` after the asset is
+        -- gone, so a repeat removal appended the same card again. #6119
+        let alreadyRemoved = any ((== toCardId card) . toCardId) (g ^. removedFromPlayL)
         runMessage
           (RemoveAsset aid)
           ( g
               & removedFromPlayL
-              %~ (card :)
+              %~ (if alreadyRemoved then id else (card :))
               & entitiesL
               . assetsL
               . ix aid

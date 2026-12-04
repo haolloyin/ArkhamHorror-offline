@@ -10,6 +10,20 @@ redis-conn: "_env:REDIS_CONN:"
 mailtrap-api-token: "_env:MAILTRAP_API_TOKEN:empty"
 bugsnag-api-token: "_env:BUGSNAG_API_TOKEN:empty"
 asset-host: "_env:ASSET_HOST:"
+# The community Discord invite, shown as a panel on the home page. A
+# deployment's own link, so it lives here rather than in the frontend source;
+# unset -- the default, and so the case in development and in the offline
+# package -- and the panel is simply not rendered. In production it is
+# terraform's `app_discord_invite_url`.
+discord-invite-url: "_env:DISCORD_INVITE_URL:"
+# Where the Arkham Horror third edition app is served, shown as a panel on the
+# home page to signed-in players. Its own deployment setting rather than a
+# constant in the source, so that whether the two games know about each other is
+# a tfvars line and not a release: unset -- the default, and so the case in
+# development and in the offline package, neither of which serves 3ed -- and the
+# panel is simply not rendered. In production it is terraform's
+# `app_third_edition_url`.
+third-edition-url: "_env:THIRD_EDITION_URL:"
 # Shared secret for the maintenance switch (POST /api/v1/maintenance). Unset --
 # the default, and so the case in development -- means the endpoint 404s, so the
 # switch simply does not exist unless a deployment configures it. In production
@@ -22,6 +36,11 @@ maintenance-token: "_env:MAINTENANCE_TOKEN:"
 # unset keeps the fallback (S3, or the frontend's public directory in a
 # development build) instead of reading as "".
 custom-card-art-dir: "_env:CUSTOM_CARD_ART_DIR:null"
+
+# Where images attached to a tracker report are written. Same shape, same
+# reason: unset keeps S3, or the frontend's public directory in a development
+# build.
+report-image-dir: "_env:REPORT_IMAGE_DIR:null"
 
 # permessage-deflate on the game/event websockets. Kill switch, so a suspected
 # compression regression can be bisected in production with a restart.

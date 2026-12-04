@@ -271,6 +271,22 @@ addSkillIconsWhen attrs cond icons = modifySelfWhen attrs.cardId cond [AddSkillI
 addSkillIcons :: HasModifiersM m => SkillAttrs -> [SkillIcon] -> m ()
 addSkillIcons attrs = addSkillIconsWhen attrs True
 
+{- | 'addSkillIconsWhen' for 'getCardModifiers': icons the card gives itself,
+answered off the card rather than told to the preload pass, so they are right
+wherever the card is looked at rather than only in a zone the engine preloads an
+entity for (#5777, #6120). An empty icon list is no modifier, as above.
+-}
+cardSkillIconsWhen :: Monad m => Bool -> [SkillIcon] -> m [ModifierType]
+cardSkillIconsWhen cond icons = pure [AddSkillIcons icons | cond, notNull icons]
+
+-- | 'addSkillIcons' for 'getCardModifiers'. See 'cardSkillIconsWhen'.
+cardSkillIcons :: Monad m => [SkillIcon] -> m [ModifierType]
+cardSkillIcons = cardSkillIconsWhen True
+
+-- | The 'MaybeT' shape of 'getCardModifiers', mirroring 'maybeModified_'.
+cardModifiersMaybe :: Monad m => MaybeT m [ModifierType] -> m [ModifierType]
+cardModifiersMaybe = fmap (fromMaybe []) . runMaybeT
+
 removeSkill :: (ToId a SkillId, ReverseQueue m) => a -> m ()
 removeSkill (asId -> skillId) = push $ RemoveSkill skillId
 

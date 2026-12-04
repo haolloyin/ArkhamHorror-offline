@@ -20,7 +20,8 @@ instance RunMessage MiracleWish5 where
       tokens <- count ((== #bless) . (.face)) <$> getSkillTestRevealedChaosTokens
       evanescentAscension <- searchBondedJust iid Assets.evanescentAscensionTheMorningStar
       putCardIntoPlay iid evanescentAscension
-      placeTokens attrs evanescentAscension Wish tokens
+      -- not `placeTokens`: it short-circuits at 0, and this is what arms the asset
+      push $ PlaceTokens (toSource attrs) (toTarget evanescentAscension) Wish tokens
       removeFromGame attrs
       pure e
     _ -> MiracleWish5 <$> liftRunMessage msg attrs

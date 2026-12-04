@@ -61,6 +61,7 @@ frontend/.watermarked/
 frontend-3ed/public/img/
 # Custom card art written by a local backend (custom-card-art-dir)
 frontend/public/img/custom/
+frontend/public/img/reports/
 
 **/postgres_password.txt
 k8s/

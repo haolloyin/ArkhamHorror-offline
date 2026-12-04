@@ -51,12 +51,22 @@ const settingsStore = useSiteSettingsStore()
  * opening a second game in the same tab kept the first game's `Game.vue` alive
  * -- including a full-screen reveal and the `uiLock` it holds. The new game
  * then came up behind an overlay belonging to the old one, which is
- * indistinguishable from a stuck board. Keying on the game forces a remount;
- * routes without one keep a stable key so ordinary navigation is unaffected. */
+ * indistinguishable from a stuck board. Keying on the game forces a remount.
+ *
+ * Everything else is keyed by the section -- the top-level record the route
+ * matched -- rather than by the route's own name, so a section whose pages are
+ * child routes keeps its one instance while they change. Keyed by name, every
+ * click in the admin rail destroyed and rebuilt the whole admin shell: for the
+ * length of the fade there were two of it in the page, and so two of every
+ * `view-transition-name` inside it, which is invalid and aborts the view
+ * transition the shell starts -- leaving a stretched snapshot of the old page
+ * over the new one. The rail's own `RouterView` is what swaps the section, and
+ * it always was. */
 const route = useRoute()
-const routeKey = computed(() =>
-  route.params.gameId ? `${String(route.name)}:${route.params.gameId}` : String(route.name)
-)
+const routeKey = computed(() => {
+  const section = route.matched[0]?.path ?? String(route.name)
+  return route.params.gameId ? `${section}:${route.params.gameId}` : section
+})
 
 /* A full reload rather than refetching: the window may have ended a build
  * later, and a client that sat through it holding stale chunks and a dead

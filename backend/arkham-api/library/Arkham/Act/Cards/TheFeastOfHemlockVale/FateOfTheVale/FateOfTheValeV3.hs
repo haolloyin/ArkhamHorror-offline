@@ -71,7 +71,14 @@ instance HasAbilities FateOfTheValeV3 where
     -- Abilities are pure, so the printed and Boon of the Miners versions are
     -- both declared and told apart by the criterion.
     miners = UltimatumOrBoonIsActive (Boon BoonOfTheMiners)
-    readyLocation = exists (YourLocation <> LocationWithModifier (ScenarioModifier "ready"))
+    -- "Group limit once per location": a location already set alight is out,
+    -- even if it is kindled again, so the criterion has to read the burned
+    -- list too. Leaving it to RunMessage spent the action on nothing.
+    readyLocation =
+      exists
+        $ YourLocation
+        <> LocationWithModifier (ScenarioModifier "ready")
+        <> notOneOf (map LocationWithId $ toResultDefault [] a.meta)
 
 instance RunMessage FateOfTheValeV3 where
   runMessage msg a@(FateOfTheValeV3 attrs) = runQueueT $ case msg of

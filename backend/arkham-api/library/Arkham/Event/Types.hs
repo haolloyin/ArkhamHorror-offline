@@ -307,6 +307,9 @@ instance HasAbilities Event where
 instance HasModifiersFor Event where
   getModifiersFor x@(Event a) = unless x.placement.outOfGame $ getModifiersFor a
 
+  -- no placement guard: a card out of play has no placement, which is the point
+  getCardModifiers (Event a) = getCardModifiers a
+
 instance Entity Event where
   type EntityId Event = EventId
   type EntityAttrs Event = EventAttrs

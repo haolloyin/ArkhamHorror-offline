@@ -63,6 +63,16 @@ componentActionsFor iid = do
         ]
   pure (sheet <> cards <> codexActions)
 
+{- | The advisory the component behind one action offers about taking it here, if
+any. The slot says which of its two lists the index counts into.
+-}
+actionWarningFor :: InvestigatorId -> ComponentRef -> ActionSlot -> GameM (Maybe Text)
+actionWarningFor iid ref slot = case ref of
+  CardRef cid -> assetBehavior cid >>= \b -> b.actionWarning cid iid slot
+  SheetRef who -> (investigatorBehavior who).actionWarning iid slot
+  CodexRef n ->
+    codexEntry n >>= maybe (pure Nothing) \e -> (codexBehavior n).actionWarning e iid slot
+
 lookupComponentAction :: InvestigatorId -> ComponentRef -> Int -> GameM (Maybe ComponentActionDef)
 lookupComponentAction iid ref n = do
   as <- componentActionsFor iid
@@ -541,7 +551,7 @@ extraSuccessesFor ts = do
     b.extraSuccesses cid ts.investigator ts
 
 {- | What is offered while a test resolves: the tested investigator's own cards,
-and the monster they are testing against, which may have text of its own.
+and the monsters they are testing against, which may have text of their own.
 -}
 testOptionsFor :: TestState -> GameM [Reaction]
 testOptionsFor ts = do
@@ -551,6 +561,15 @@ testOptionsFor ts = do
     b.testOptions cid ts.investigator ts
   fromSheet <- (investigatorBehavior ts.investigator).testOptions ts.investigator ts
   fromMonster <- case ts.kind of
+    {- An evade is one test against every monster engaged with them rather than
+    against a named one, so there is no target to read off the test: each of them
+    brings whatever its own card prints. -}
+    ActionTest EvadeAction _ -> do
+      ms <- engagedMonsters ts.investigator
+      fmap concat $ for ms \m -> do
+        b <- monsterBehavior m.card
+        b.testOptions m.card ts.investigator ts
+    -- an attack names its target, and that is the only monster whose text is in play
     ActionTest _ (Just mid) -> do
       present <- uses #monsters (Map.member mid)
       if present

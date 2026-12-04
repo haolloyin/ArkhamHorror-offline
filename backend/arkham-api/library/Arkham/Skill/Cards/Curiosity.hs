@@ -13,9 +13,9 @@ curiosity :: SkillCard Curiosity
 curiosity = skill Curiosity Cards.curiosity
 
 instance HasModifiersFor Curiosity where
-  getModifiersFor (Curiosity attrs) = do
+  getCardModifiers (Curiosity attrs) = do
     cardsInHand <- fieldMap InvestigatorHand length attrs.owner
-    addSkillIconsWhen attrs (cardsInHand >= 4)
+    cardSkillIconsWhen (cardsInHand >= 4)
       $ if cardsInHand >= 7
         then [#willpower, #willpower, #intellect, #intellect]
         else [#willpower, #intellect]

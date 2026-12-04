@@ -12,6 +12,7 @@ import Arkham.CampaignStep qualified as CS
 import Arkham.Campaigns.EdgeOfTheEarth.Key
 import Arkham.Campaigns.EdgeOfTheEarth.Partner
 import Arkham.Campaigns.TheCircleUndone.Memento
+import Arkham.Campaigns.TheForgottenAge.Supply (Supply)
 import Arkham.Campaigns.TheInnsmouthConspiracy.Memory
 import Arkham.Card
 import Arkham.Classes.Entity
@@ -268,9 +269,18 @@ data CampaignRecorded = CampaignRecorded
   }
   deriving stock Show
 
+{- | One entry of a recorded set as the settings form sends it.
+
+'CampaignEntryCircled' is the printed list's circled item -- the one the
+campaign log rings rather than ticks. The Innsmouth Conspiracy circles the
+kidnapper and their hideout, and In Too Deep reads
+@getCircledRecord PossibleHideouts@ to place the Black Key, so without this a
+partial campaign could say who every suspect was *except* the guilty one.
+-}
 data CampaignRecordedEntry
   = CampaignEntryRecorded Json.Value
   | CampaignEntryCrossedOut Json.Value
+  | CampaignEntryCircled Json.Value
   deriving stock Show
 
 instance FromJSON CampaignRecordedEntry where
@@ -279,6 +289,7 @@ instance FromJSON CampaignRecordedEntry where
     case t of
       "CrossedOut" -> CampaignEntryCrossedOut <$> o .: "value"
       "Recorded" -> CampaignEntryRecorded <$> o .: "value"
+      "Circled" -> CampaignEntryCircled <$> o .: "value"
       _ -> fail $ "Invalid key" <> T.unpack t
 
 data CampaignSettings = CampaignSettings
@@ -286,6 +297,22 @@ data CampaignSettings = CampaignSettings
   , counts :: Map CampaignLogKey Int
   , sets :: Map CampaignLogKey CampaignRecorded
   , options :: [CampaignOption]
+  , supplies :: Map InvestigatorId [Supply]
+  {- ^ The Forgotten Age buys supplies in its prologue and then reads them for
+  the rest of the campaign, and they live on the INVESTIGATOR rather than in
+  the campaign log -- so a partial start that could not set them began the
+  expedition with empty packs. Applied as 'PickSupply', the same message the
+  prologue uses.
+  -}
+  , campaignMeta :: Maybe Json.Value
+  {- ^ Named for the field rather than the wire key ("meta"), which collides
+  with 'Arkham.Decklist.ArkhamDBDecklist'\'s own @meta@.
+
+  The campaign's own metadata blob, for the state that is neither a log key
+  nor an investigator field: The Forgotten Age keeps @supplyPoints@, @yithians@
+  and @expeditionLeader@ here. Raw 'Json.Value' because each campaign owns its
+  own shape and only that campaign can parse it.
+  -}
   }
   deriving stock Show
 
@@ -297,6 +324,9 @@ instance FromJSON CampaignSettings where
       <*> (o .: "counts")
       <*> (o .: "sets")
       <*> pure options
+      -- Optional: a client that predates them sends neither.
+      <*> (o .:? "supplies" .!= mempty)
+      <*> (o .:? "meta")
    where
     parseOption = \case
       String s -> parseJSON (object ["tag" .= String s])
@@ -331,6 +361,9 @@ makeCampaignLog settings =
     Error err -> error $ "Failed to parse " <> tshow e <> ": " <> T.pack err
   toEntry (CampaignEntryCrossedOut e) = case fromJSON @a e of
     Success a -> crossedOut a
+    Error err -> error $ "Failed to parse " <> tshow e <> ": " <> T.pack err
+  toEntry (CampaignEntryCircled e) = case fromJSON @a e of
+    Success a -> circled a
     Error err -> error $ "Failed to parse " <> tshow e <> ": " <> T.pack err
 
 answerPlayer :: Answer -> Maybe PlayerId
@@ -606,8 +639,28 @@ handleAnswerPure game@Game {..} playerId = \case
     let standaloneCampaignLog = makeStandaloneCampaignLog settings'
     handled [SetCampaignLog standaloneCampaignLog]
   CampaignSettingsAnswer settings' -> do
+    {- The options have to be HANDLED, not just written into the log.
+
+    Every campaign consumes an option only inside its 'HandleOption' case --
+    "Take Armitage" is what puts Dr. Henry Armitage in a deck -- and the only
+    other place that pushes those is game creation
+    (@Api.Handler.Arkham.Games@), for the options the new-game form chose. So
+    a partial campaign prefilled its log with "Take Armitage" and then started
+    without him: the control recorded intent and did nothing.
+
+    @settings'.options@, NOT the log's options after the merge. 'SetCampaignLog'
+    folds the creation-time options back in (campaign variant, PerformIntro,
+    ...), and every campaign's 'HandleOption' ends in
+    @_ -> error "Unhandled option"@, so handing it those would crash the game
+    the moment the settings were submitted. These are only the ones this answer
+    carried, which is exactly the set the campaign's own settings data can
+    emit. -}
     let campaignLog' = makeCampaignLog settings'
-    handled [SetCampaignLog campaignLog']
+    handled
+      $ SetCampaignLog campaignLog'
+      : map HandleOption (options settings')
+        <> [PickSupply iid s | (iid, ss) <- Map.toList (supplies settings'), s <- ss]
+        <> [SetCampaignMeta v | Just v <- [campaignMeta settings']]
   CampaignSpecificAnswer k v -> do
     let
       unwrap = \case

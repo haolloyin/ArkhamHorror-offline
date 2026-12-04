@@ -144,6 +144,10 @@ data Message
     DoActivateMonster CardId
   | ReadyMonster CardId
   | CheckEngagement CardId
+  | {- | rule 467.5 across the board: every monster left standing ready in an
+    investigator's space engages someone, however it came to be standing there
+    -}
+    CheckEngagements
   | MonsterStep CardId Int MonsterTarget
   | MoveMonsterTo CardId SpaceId
   | MonsterEngagesIn CardId SpaceId
@@ -386,6 +390,11 @@ data Label
     dealt no copy to borrow a picture from
     -}
     CardCodesLabel Text [CardCode]
+  | {- | any label, plus an advisory about taking it: the cost is payable and the
+    choice is legal, but it would not do all it reads as doing. The UI shows it as
+    a warning beside the label rather than as part of it.
+    -}
+    NotedLabel Label Text
   deriving stock (Show, Eq, Generic)
   deriving anyclass (ToJSON, FromJSON)
 

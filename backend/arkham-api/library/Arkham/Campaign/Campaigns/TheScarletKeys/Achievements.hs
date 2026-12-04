@@ -130,15 +130,29 @@ runScarletKeysAchievements msg = whenEligibleCampaign $ case msg of
     cardDef <- fieldMap Location.LocationCard toCardDef lid
     when (cardDef `elem` cafeLuna) $ sampled Havana
 
-  -- Buenos Aires: Sanguine Shadows' intro, i.e. simply turning up there.
-  PreScenarioSetup -> whenScenarioIs sanguineShadowsId $ sampled BuenosAires
+  {- Buenos Aires: Sanguine Shadows' intro, i.e. simply turning up there.
+
+  Dead Heat's per-game flag resets here rather than at 'Setup', because 'Setup'
+  is exactly what the skip path never reaches: this message is what pushes the
+  'DoStep n PreScenarioSetup' below, so reset-then-set is ordered by
+  construction.
+  -}
+  PreScenarioSetup -> do
+    whenScenarioIs sanguineShadowsId $ sampled BuenosAires
+    whenScenarioIs deadHeatId $ setStore arrivedTooLateKey False
   {- Marrakesh: Dead Heat's intro 2 or 3, the rooftop cafe where Latif lays out a
   meal. Intro 4 is the arrive-too-late opening — the cafe is boarded up and there is
   nothing to eat — so it deliberately does not count.
+
+  Intro 4 is also where "Take That, Ghulat" is disqualified. Dead Heat is
+  skippable: above 24 time passed the intro pushes R5 outright, and because a
+  handler's pushes jump the queue, that resolution clears the 'Setup'
+  'LoadScenario' had queued, so the board is never built. Nothing there can slay
+  a civilian, which is a different thing from slaying none.
   -}
   DoStep n PreScenarioSetup
-    | n `elem` [2, 3] ->
-        whenScenarioIs deadHeatId $ sampled Marrakesh
+    | n `elem` [2, 3] -> whenScenarioIs deadHeatId $ sampled Marrakesh
+    | n == 4 -> whenScenarioIs deadHeatId $ setStore arrivedTooLateKey True
   {- "With Your Powers Combined…": shift five keys in one turn.
 
   Keyed on the window 'shiftKey' raises, because that is the ONE point every shift
@@ -180,14 +194,16 @@ runScarletKeysAchievements msg = whenEligibleCampaign $ case msg of
 
   {- "Take That, Ghulat" / "What's in a Name?" bookkeeping and earns live on Dead
   Heat. Civilians are only ever slain through the scenario's own 'slayCivilian',
-  which bumps the CiviliansSlain scenario count, so zero at the end IS none slain.
+  which bumps the CiviliansSlain scenario count, so zero at the end IS none slain
+  -- but only in a Dead Heat that was played at all, hence 'arrivedTooLateKey'.
   -}
   EndOfGame _ -> do
     whenScenarioIs riddlesAndRainId do
       unlessM (storedFlag cluesLostToTreacheryKey) $ earn CluedIn
     whenScenarioIs deadHeatId do
       slain <- scenarioCount CiviliansSlain
-      when (slain == 0) $ earn TakeThatGhulat
+      tooLate <- storedFlag arrivedTooLateKey
+      when (slain == 0 && not tooLate) $ earn TakeThatGhulat
     whenScenarioIs shadesOfSufferingId do
       -- "Under My Umbrella": Tzu San Niang never ate a Geist.
       unlessM (storedFlag geistDevouredKey) $ earn UnderMyUmbrella
@@ -542,7 +558,9 @@ bagContains face = (> 0) <$> bagCount face
 
 cluesLostToTreacheryKey, shiftedKeysKey, taylorTalksKey, cuisineKey :: Text
 geistDevouredKey, chimeraFormsKey, keyLocusDestroyedKey, collectedKeysKey :: Text
+arrivedTooLateKey :: Text
 collectedKeysKey = "tskAchCollectedKeys"
+arrivedTooLateKey = "tskAchArrivedTooLate"
 geistDevouredKey = "tskAchGeistDevoured"
 chimeraFormsKey = "tskAchChimeraForms"
 keyLocusDestroyedKey = "tskAchKeyLocusDestroyed"

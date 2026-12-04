@@ -524,7 +524,13 @@ getCanAffordCost_ !iid !(toSource -> source) !actions !windows' !canModify cost_
             actionCount <- field InvestigatorRemainingActions iid
             blockedActions <- getUnspendableActionCount iid
             pure $ max 0 (actionCount + additionalActionCount - blockedActions) >= modifiedActionCost
-      AdditionalActionCost -> getCanAffordCost_ iid source actions windows' canModify (ActionCost 1)
+      {- Flat 1, never modified: payment spends exactly one action
+      ('SpendActions ... 1'), so letting 'applyActionCostModifier' run here made the
+      check demand more than the payment takes. Frozen in Fear surcharges the first
+      Move/Fight/Evade once -- it is not a toll on each extra action poured into
+      Chicago Typewriter (4)'s cost -- and the Fight is not in 'performedActions' yet,
+      so the surcharge still matched and asked for 2 with 1 action left (#6083). -}
+      AdditionalActionCost -> getCanAffordCost_ iid source actions windows' False (ActionCost 1)
       AssetClueCost _ aMatcher gv -> do
         totalClueCost <- getPlayerCountValue gv
         clues <- getSum <$> selectAgg Sum AssetClues aMatcher

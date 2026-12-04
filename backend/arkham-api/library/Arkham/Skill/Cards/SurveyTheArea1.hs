@@ -13,10 +13,10 @@ surveyTheArea1 :: SkillCard SurveyTheArea1
 surveyTheArea1 = skill SurveyTheArea1 Cards.surveyTheArea1
 
 instance HasModifiersFor SurveyTheArea1 where
-  getModifiersFor (SurveyTheArea1 a) = do
+  getCardModifiers (SurveyTheArea1 a) = do
     agility <- field InvestigatorAgility a.owner
     intellect <- field InvestigatorIntellect a.owner
-    addSkillIcons a $ replicate intellect #agility <> replicate agility #intellect
+    cardSkillIcons $ replicate intellect #agility <> replicate agility #intellect
 
 instance RunMessage SurveyTheArea1 where
   runMessage msg (SurveyTheArea1 attrs) = SurveyTheArea1 <$> runMessage msg attrs

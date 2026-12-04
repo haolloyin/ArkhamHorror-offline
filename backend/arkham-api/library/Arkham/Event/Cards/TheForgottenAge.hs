@@ -152,9 +152,10 @@ counterspell2 =
     , cdCardTraits = setFromList [Spell, Blessed]
     , cdFastWindow =
         Just
-          $ RevealChaosToken #when You
+          $ RevealChaosToken #when (affectsOthers Anyone)
           $ ChaosTokenMatchesAny
           $ map ChaosTokenFaceIs [#skull, #cultist, #tablet, #elderthing]
+    , cdCriteria = Just $ Criteria.DuringSkillTest SkillTestAtYourLocation
     , cdLevel = Just 2
     }
 

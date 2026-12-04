@@ -41,6 +41,11 @@ export function logRefName(
        * split-card fronts, so the missing direction is stripping one. Without
        * this the log printed the raw code: "takes 1 damage from c03047a". */
       const card = dbCards.getDbCard(code) ?? dbCards.getDbCard(code.replace(/[a-h]$/, ''))
+      /* A face-down chip has to name the face that is showing. The database's
+       * `name` is the revealed side of a two-sided location, so resolving by
+       * code alone would call an unrevealed Back Hall Doorway "VIP Area" --
+       * the mirror of the bug the server side had, and a spoiler besides. */
+      if (ref.faceDown && card?.back_name) return card.back_name
       if (card?.name) return card.name
     }
     return ref.name

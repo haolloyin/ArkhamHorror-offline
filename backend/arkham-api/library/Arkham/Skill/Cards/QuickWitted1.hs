@@ -15,9 +15,9 @@ quickWitted1 :: SkillCard QuickWitted1
 quickWitted1 = skill QuickWitted1 Cards.quickWitted1
 
 instance HasModifiersFor QuickWitted1 where
-  getModifiersFor (QuickWitted1 a) = do
+  getCardModifiers (QuickWitted1 a) = do
     n <- selectCount $ inDiscardOf a.owner <> basic (cardIs Cards.quickWitted1)
-    addSkillIconsWhen a (n > 0) $ concat $ L.replicate n [#intellect, #agility]
+    cardSkillIconsWhen (n > 0) $ concat $ L.replicate n [#intellect, #agility]
 
 instance RunMessage QuickWitted1 where
   runMessage msg s@(QuickWitted1 attrs) =

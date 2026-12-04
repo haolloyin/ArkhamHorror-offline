@@ -12,9 +12,9 @@ wellFunded :: SkillCard WellFunded
 wellFunded = skill WellFunded Cards.wellFunded
 
 instance HasModifiersFor WellFunded where
-  getModifiersFor (WellFunded attrs) = do
+  getCardModifiers (WellFunded attrs) = do
     assets <- selectCount $ assetControlledBy attrs.owner <> oneOf [#science, #tool]
-    addSkillIconsWhen attrs (assets > 0) $ #wild : [#wild | assets >= 3]
+    cardSkillIconsWhen (assets > 0) $ #wild : [#wild | assets >= 3]
 
 instance RunMessage WellFunded where
   runMessage msg (WellFunded attrs) = runQueueT $ case msg of

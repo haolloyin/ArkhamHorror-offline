@@ -26,11 +26,7 @@ module Api.Handler.Arkham.CustomCards (
   setDeclarationsFromCards,
 ) where
 
-import Amazonka
-import Amazonka.S3
-import Amazonka.S3.PutObject (putObject_acl, putObject_contentType)
-import Control.Lens ((?~))
-
+import Api.ImageUpload (defaultAssetHost, maxImageBytes, storeImage)
 import Arkham.Card.CardCode (CardCode (..), unCardCode)
 import Arkham.Card.CardDef (CardDef, cdArt, cdCardCode, cdMeta, cdName)
 import Arkham.Card.CustomCard (
@@ -59,9 +55,7 @@ import Database.Persist qualified as DB
 import Database.Persist.Sql (Single (..), SqlPersistT, rawSql)
 import Import hiding ((==.))
 import Import qualified as P
-import System.Directory (createDirectoryIfMissing)
 import System.IO.Unsafe (unsafePerformIO)
-import UnliftIO.Exception (catch)
 
 {- | The requesting user's card library.
 
@@ -526,22 +520,8 @@ pipeline syncs, and named by the hash of its contents so uploading the same
 image twice costs nothing and two cards can share art without one edit
 disturbing the other.
 -}
-artBucket :: BucketName
-artBucket = "arkham-horror-assets"
-
 artPrefix :: Text
 artPrefix = "img/custom/"
-
-maxArtBytes :: Int64
-maxArtBytes = 1024 * 1024
-
-extensionFor :: Maybe Text -> Text
-extensionFor = \case
-  Just "image/png" -> "png"
-  Just "image/jpeg" -> "jpg"
-  Just "image/gif" -> "gif"
-  Just "image/avif" -> "avif"
-  _ -> "webp"
 
 {- | Where a user's art lives.
 
@@ -552,42 +532,21 @@ those bytes could write over it. The prefix keeps each library's images its own.
 artPrefixFor :: UserId -> Text
 artPrefixFor userId = artPrefix <> toPathPiece userId <> "/"
 
--- | Put image bytes where they are served from, and say where that is.
+{- | Put card art where it is served from, and say where that is.
+
+Development keeps it on disk in the frontend's public directory, so testing
+never writes to the bucket everyone's images are served from.
+-}
 storeArt :: UserId -> Text -> BSL.ByteString -> Handler Text
 storeArt userId contentType bytes = do
   unless ("image/" `T.isPrefixOf` contentType) $ invalidArgs ["Not an image"]
   -- The browser downscales before uploading; this is the backstop.
-  when (BSL.length bytes > maxArtBytes) $ invalidArgs ["Image is larger than 1MB"]
+  when (BSL.length bytes > maxImageBytes) $ invalidArgs ["Image is larger than 1MB"]
 
-  let
-    prefix = artPrefixFor userId
-    filename =
-      decodeUtf8 (B16.encode $ SHA256.hashlazy bytes) <> "." <> extensionFor (Just contentType)
-    key = ObjectKey $ prefix <> filename
-
-  getsApp (appCustomCardArtDir . appSettings) >>= \case
-    -- Development: keep art on disk in the frontend's public directory, so
-    -- testing never writes to the bucket everyone's images are served from.
-    Just dir -> liftIO do
-      let userDir = dir <> "/" <> T.unpack (toPathPiece userId)
-      createDirectoryIfMissing True userDir
-      BSL.writeFile (userDir <> "/" <> T.unpack filename) bytes
-      pure $ "/" <> prefix <> filename
-    Nothing -> do
-      liftIO do
-        env <- newEnv discover
-        runResourceT do
-          mExisting <-
-            catch @_ @Error (Just <$> send env (newHeadObject artBucket key)) (\_ -> pure Nothing)
-          whenNothing_ mExisting do
-            void
-              . send env
-              $ newPutObject artBucket key (toBody bytes)
-              & (putObject_acl ?~ ObjectCannedACL_Public_read)
-              & (putObject_contentType ?~ contentType)
-
-      assetHost <- getsApp (appAssetHost . appSettings)
-      pure $ fromMaybe "https://assets.arkhamhorror.app" assetHost <> "/" <> prefix <> filename
+  artDir <- getsApp (appCustomCardArtDir . appSettings)
+  assetHost <- fromMaybe defaultAssetHost <$> getsApp (appAssetHost . appSettings)
+  let localDir = fmap (\dir -> dir <> "/" <> T.unpack (toPathPiece userId)) artDir
+  storeImage localDir assetHost (artPrefixFor userId) contentType bytes
 
 postApiV1ArkhamCustomCardsArtR :: Handler Text
 postApiV1ArkhamCustomCardsArtR = do

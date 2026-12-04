@@ -7,6 +7,7 @@ import Arkham.Asset.Import.Lifted
 import Arkham.Asset.Uses
 import Arkham.Campaigns.TheScarletKeys.Concealed.Helpers
 import Arkham.DamageEffect
+import Arkham.Helpers.Investigator (DamageFor (..), damageValueFor)
 import Arkham.I18n
 import Arkham.Matcher
 import Arkham.Message.Lifted.Choose
@@ -32,8 +33,11 @@ instance RunMessage Mk1Grenades4 where
       pure a
     Successful (Action.Fight, EnemyTarget eid) iid _ (isTarget attrs -> True) _ -> do
       let source = attrs.ability 1
-      iids <- select $ colocatedWith iid <> NotInvestigator (InvestigatorWithId iid)
-      eids <- select $ enemyAtLocationWith iid
+      -- any additional damage is dealt to the attacked enemy
+      additional <- damageValueFor 0 iid DamageForEnemy
+      iids <- select $ InvestigatorAt (locationWithEnemy eid) <> NotInvestigator (InvestigatorWithId iid)
+      others <- select $ EnemyAt (locationWithEnemy eid) <> not_ (EnemyWithId eid)
+      let eids = eid : others
       let
         handleOptions :: ReverseQueue n => ChooseT n () -> n ()
         handleOptions body = do
@@ -42,7 +46,7 @@ instance RunMessage Mk1Grenades4 where
               push
                 $ DealDamage (EnemyTarget eid')
                 $ delayDamage
-                $ if eid == eid' then attack source 2 else isDirect (attack source 2)
+                $ if eid == eid' then attack source (2 + additional) else isDirect (attack source 2)
             targets iids \iid' -> assignDamage iid' source 2
             body
           for_ eids (checkDefeated source)

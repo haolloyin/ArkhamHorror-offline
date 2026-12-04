@@ -192,6 +192,7 @@ instance HasAbilities Story where
 
 instance HasModifiersFor Story where
   getModifiersFor (Story a) = getModifiersFor a
+  getCardModifiers (Story a) = getCardModifiers a
 
 instance Entity Story where
   type EntityId Story = StoryId

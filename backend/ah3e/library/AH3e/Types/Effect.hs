@@ -143,6 +143,12 @@ data Effect
   | GainE Gain
   | LoseMoney Amount
   | BuyFromDisplay (Maybe Trait) Pricing (Maybe Int) Effect
+  | {- | in the reward slot of a 'BuyFromDisplay': the first effect if something was
+    bought, the second if nothing was (Dead of Night's Train Station pays for walking
+    away). It rides in the slot the reward already occupies so that buy prompts
+    already persisted keep decoding.
+    -}
+    BoughtOrNot Effect Effect
   | Focus (Maybe Skill) Bool
   | DiscardAFocus
   | BuyFromDeck AssetDeckKind Int (Maybe Int) Pricing

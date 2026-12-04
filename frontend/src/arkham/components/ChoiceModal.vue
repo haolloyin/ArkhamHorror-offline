@@ -16,6 +16,7 @@ import Question from '@/arkham/components/Question.vue';
 import DrawSpotlight from '@/arkham/components/DrawSpotlight.vue';
 import { abilityNeedsGhostModal } from '@/arkham/ghostAbility';
 import { putBackInAnyOrderPicks } from '@/arkham/putBackInAnyOrder';
+import { investigatorPortraitChoices } from '@/arkham/investigatorChoices';
 import { storyCardRead as findStoryCardRead, storyCardChoiceRead as findStoryCardChoiceRead } from '@/arkham/storyCardRead';
 
 export interface Props {
@@ -234,8 +235,17 @@ const requiresModal = computed(() => {
     return false
   }
 
+  // A prompt that only offers investigators drew nothing at all: the choices
+  // carry no label, and the investigator cards they point at sit in their own
+  // player tabs. Render it as portraits instead. #6085
+  if (investigatorPortraits.value.length > 0) {
+    return true
+  }
+
   return ((props.game.focusedChaosTokens.length > 0 || tokenChoices.value !== null) && !inSkillTest.value) || focusedCards.value.length > 0 || searchedCards.value.length > 0 || paymentAmountsLabel.value || amountsLabel.value || choicesRequireModal.value || ['QuestionLabel', 'DropDown', 'ChooseExchangeAmounts', 'PayCostQuestion'].includes(question.value?.tag)
 })
+
+const investigatorPortraits = computed(() => investigatorPortraitChoices(props.game, props.playerId))
 
 const question = computed(() => props.game.question[props.playerId])
 
