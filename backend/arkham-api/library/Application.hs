@@ -70,6 +70,7 @@ import Network.TLS.Extra.Cipher (ciphersuite_strong)
 import Network.Wai (
   Middleware,
   mapResponseHeaders,
+  pathInfo,
   requestHeaders,
   requestMethod,
   responseHeaders,
@@ -266,22 +267,33 @@ makeApplication foundation =
 makeMiddleware :: App -> IO Middleware
 makeMiddleware foundation = do
   logWare <- makeLogWare foundation
-  pure $ gzip def . skipWebSocketLogging logWare . handleOptions . addCORSHeaders
+  pure $ gzip def . skipNoisyLogging logWare . handleOptions . addCORSHeaders
 
-{- | Don't run the access logger for websocket upgrades. 'mkRequestLogger' logs
-once @sendResponse@ returns, which for a hijacked connection is when the
-socket *closes*, and a raw response has no HTTP status so every game socket
-shows up as a bogus @500@. Neither is useful, and the game stream is chatty
-enough to bury real requests.
+{- | Don't run the access logger for requests whose log line is worse than
+nothing.
+
+A websocket upgrade, because 'mkRequestLogger' logs once @sendResponse@
+returns, which for a hijacked connection is when the socket *closes*, and a raw
+response has no HTTP status so every game socket shows up as a bogus @500@.
+Neither is useful, and the game stream is chatty enough to bury real requests.
+
+@\/health@, because the only things that ask for it are liveness checks on a
+timer -- the load balancer in production, @scripts\/boot@ every two seconds in
+development -- and one line each is all they ever produce. In development those
+lines were most of the server's output: they pushed compile errors out of the
+rolling build log agents read, and the volume was itself a hazard, since the
+log has to be carried away by something and a reader that stops reading
+eventually blocks every thread that logs (see @scripts\/boot@'s reader).
 -}
-skipWebSocketLogging :: Middleware -> Middleware
-skipWebSocketLogging logWare app req sendResponse
-  | isWebSocketUpgrade = app req sendResponse
+skipNoisyLogging :: Middleware -> Middleware
+skipNoisyLogging logWare app req sendResponse
+  | isWebSocketUpgrade || isHealthCheck = app req sendResponse
   | otherwise = logWare app req sendResponse
  where
   isWebSocketUpgrade =
     maybe False ((== "websocket") . foldCase)
       $ lookup "Upgrade" (requestHeaders req)
+  isHealthCheck = pathInfo req == ["health"]
 
 corsResponseHeaders :: ByteString -> [(ByteString, ByteString)]
 corsResponseHeaders origin =

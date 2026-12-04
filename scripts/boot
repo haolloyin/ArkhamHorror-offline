@@ -13,6 +13,14 @@
 # mode: the backend rebuilds and restarts itself on a change, vite keeps its
 # hot reload, and the build output scrolls past under the status block.
 #
+# It also keeps them up, which it did not used to. A server that stops on its
+# own is started again, with a growing gap and a limit so that one which cannot
+# run at all does not spin; a server that is still running but has stopped
+# answering for twenty seconds is put back. That second case is the one nothing
+# noticed before -- the api dies or wedges, the watch loop around it is blocked
+# waiting for a source file to change and so has no idea, and the status goes
+# amber and stays there until somebody saves a file. "Up, and then just down."
+#
 #   a / f / t     stop or start the api, the frontend, the 3ed frontend
 #   A / F / T     restart it
 #   l / L         cycle which server's output is shown (L the other way)
@@ -143,10 +151,22 @@ TOGGLE=(a f t)
 N=${#KEYS[@]}
 
 ENABLED=() PHASE=() NOTE=() SINCE=() PGID=() STOPPING=() RC=()
+READER=() STARTED=() TRIES=() RETRY_AT=() SICK=() WASUP=()
 for ((i = 0; i < N; i++)); do
   ENABLED[i]=0; PHASE[i]=stopped; NOTE[i]=; SINCE[i]=$(date +%s)
   PGID[i]=; STOPPING[i]=0; RC[i]=
+  READER[i]=; STARTED[i]=0; TRIES[i]=0; RETRY_AT[i]=0; SICK[i]=0; WASUP[i]=0
 done
+
+# Nothing here is left for a person to notice and press a key about: a service
+# that stops on its own is started again, and one that is running but has
+# stopped answering is put back. HEALTHY_SECS is how long a run has to last to
+# count as a fresh start rather than another turn of a loop, MAX_TRIES how many
+# times in a row we try before leaving it alone, and SICK_POLLS how many failed
+# health checks (one every two seconds) mean a live service has wedged.
+HEALTHY_SECS=30
+MAX_TRIES=5
+SICK_POLLS=10
 
 for ((i = 0; i < N; i++)); do
   case ",$WANT," in *",${KEYS[i]},"*) ENABLED[i]=1 ;; esac
@@ -228,9 +248,12 @@ for ((i = 0; i < N; i++)); do
   case "$owner" in
     *arkham-api*)
       # A leftover server from a previous run would answer the health check
-      # straight away and make this build look up before it had compiled.
+      # straight away and make this build look up before it had compiled. Go
+      # through api-server.sh rather than pkill: a previous run killed outright
+      # leaves the supervisor behind too, and that would put the server we just
+      # killed straight back on the port.
       warn "an arkham-api already holds :${PORTS[i]} (pid ${held% }) -- stopping it"
-      pkill -x arkham-api 2>/dev/null
+      "$ROOT/backend/scripts/api-server.sh" stop >/dev/null 2>&1
       sleep 1
       ;;
     *)
@@ -434,36 +457,26 @@ set_state() { # set_state <slot> <phase> [note]
   DIRTY=1
 }
 
-# Runs in the background, one per server: the command, its log file, and the
-# parsing that turns build output into a status. Everything it learns goes
-# back over the bus; it never writes to the terminal itself.
-runner() {
-  local i=$1 log=$LOG_DIR/${KEYS[i]}.log key=${KEYS[i]}
-  local cmd; cmd=$(cmd_for "$i")
-
-  # stack --file-watch reads stdin (enter rebuilds, q quits), so those targets
-  # need one that stays open: a closed stdin kills it outright and reading the
-  # terminal from a background process group would stop it with SIGTTIN. The
-  # .entr targets poll instead and want nothing from stdin.
-  local stdin=/dev/null
-  case $key:$API_TARGET in
-    api:*entr*) stdin=/dev/null ;;
-    api:*) stdin=keep-open ;;
-  esac
-
-  {
-    cd "${DIRS[i]}" || exit 1
-    if [ "$stdin" = keep-open ]; then
-      eval "$cmd" < <(exec tail -f /dev/null) 2>&1
-    else
-      eval "$cmd" </dev/null 2>&1
-    fi
-    printf 'x\t%s\t%s\n' "$key" "$?" >&4
-  } | {
-    : > "$log"
+# One per server, for the whole session: read that server's log file and turn
+# every line into bus messages -- the labelled output, and the status parsed out
+# of it. Nothing here writes to the terminal.
+#
+# Following the log file rather than sitting in the server's own pipe is what
+# keeps a slow reader off the server's back, and that is the bug this file was
+# losing to. The chain used to be server | this parser | the bus fifo | the main
+# loop | the terminal, and every link was a blocking write into 64KB or less.
+# So a main loop busy with a keypress, or a terminal that had stopped reading
+# (a scrollback lock, a ^S, a laptop asleep), filled the pipes back up to
+# arkham-api, where fast-logger blocks every thread that logs -- including the
+# one answering /health. The server was then alive, serving nothing, with its
+# last line being whatever it had managed to write: a dev server frozen because
+# nobody was reading it, which reads exactly like a dead one. Writing to a file
+# cannot block, so now only the display falls behind.
+reader() {
+  local i=$1 key=${KEYS[i]} log=$LOG_DIR/${KEYS[i]}.log
+  tail -n 0 -F "$log" 2>/dev/null | {
     local line text n m mod
     while IFS= read -r line; do
-      printf '%s\n' "$line" >> "$log"
       text=${line:0:2000}        # keep a bus write inside PIPE_BUF
       printf 'o\t%s\t%s\n' "$key" "$text" >&4
 
@@ -485,6 +498,9 @@ runner() {
             fi
           elif [[ $text == *"Tests failed"* ]]; then
             printf 's\t%s\terror\ttests failed\n' "$key" >&4
+          elif [[ $text == *"api-server: arkham-api exited"* ]]; then
+            # backend/scripts/api-server.sh putting the server back up
+            printf 's\t%s\tstarting\tserver restarting\n' "$key" >&4
           elif [[ $text == *"Completed"*"action"* || $text == *"Registering library"* ]]; then
             printf 's\t%s\tstarting\tbuild ok\n' "$key" >&4
           fi
@@ -506,19 +522,103 @@ runner() {
   }
 }
 
+# The readers outlive the servers they read, so stopping and starting a service
+# does not lose its log tail, and the log of a service that is down stays on
+# screen rather than going quiet mid-sentence.
+start_reader() {
+  local i=$1
+  [ -n "${READER[i]}" ] && kill -0 "${READER[i]}" 2>/dev/null && return 0
+  : > "$LOG_DIR/${KEYS[i]}.log"
+  set -m
+  reader "$i" 4>&3 &
+  READER[i]=$!
+  set +m
+}
+
+stop_readers() {
+  local i
+  for ((i = 0; i < N; i++)); do
+    [ -n "${READER[i]}" ] || continue
+    kill -TERM -"${READER[i]}" 2>/dev/null
+    READER[i]=
+  done
+}
+
+# Runs in the background, one per server: the command, with everything it says
+# appended to its log file for the reader above to pick up. The exit status
+# comes back over the bus, since that is the one thing the log cannot say.
+runner() {
+  local i=$1 log=$LOG_DIR/${KEYS[i]}.log key=${KEYS[i]} rc=0
+  local cmd; cmd=$(cmd_for "$i")
+
+  # stack --file-watch reads stdin (enter rebuilds, q quits), so those targets
+  # need one that stays open: a closed stdin kills it outright and reading the
+  # terminal from a background process group would stop it with SIGTTIN. The
+  # .entr targets poll instead and want nothing from stdin.
+  local stdin=/dev/null
+  case $key:$API_TARGET in
+    api:*entr*) stdin=/dev/null ;;
+    api:*) stdin=keep-open ;;
+  esac
+
+  cd "${DIRS[i]}" || { printf 'x\t%s\t1\n' "$key" >&4; return 1; }
+  if [ "$stdin" = keep-open ]; then
+    eval "$cmd" < <(exec tail -f /dev/null) >> "$log" 2>&1
+  else
+    eval "$cmd" </dev/null >> "$log" 2>&1
+  fi
+  rc=$?
+  printf 'x\t%s\t%s\n' "$key" "$rc" >&4
+}
+
+# Start a service again in a moment, after something it needs was not ready or
+# it stopped on its own. The gap grows each time, so a service that cannot run
+# at all -- a port held by something else, a make target that fails on the spot
+# -- settles down to a line every ten seconds instead of spinning, and after
+# MAX_TRIES in a row we stop and say which log to read. One run lasting
+# HEALTHY_SECS clears the count, which is what tells a single death apart from
+# a loop.
+retry_later() { # retry_later <slot> <why>
+  local i=$1 why=$2 delay
+  TRIES[i]=$((TRIES[i] + 1))
+  if [ "${TRIES[i]}" -gt "$MAX_TRIES" ]; then
+    RETRY_AT[i]=0
+    set_state "$i" exited "${why:0:22}"
+    say "   ${RED}x${RESET} ${KEYS[i]}: $why, ${TRIES[i]} times over -- leaving it alone now; press ${TOGGLE[i]} once it can run (${LOG_DIR#$ROOT/}/${KEYS[i]}.log)"
+    return 0
+  fi
+  case ${TRIES[i]} in
+    1) delay=1 ;;
+    2) delay=2 ;;
+    3) delay=5 ;;
+    *) delay=10 ;;
+  esac
+  RETRY_AT[i]=$(($(date +%s) + delay))
+  set_state "$i" starting "retry in ${delay}s"
+  say "   ${YELLOW}!${RESET} ${KEYS[i]}: $why; starting it again in ${delay}s"
+}
+
 start_svc() {
   local i=$1
   [ "${ENABLED[i]}" = 1 ] || { say "   ${KEYS[i]} is not part of this run"; return 1; }
   [ -n "${PGID[i]}" ] && kill -0 "${PGID[i]}" 2>/dev/null && return 0
 
+  start_reader "$i"
+
+  # A busy port right after a stop is usually the last server on its way out,
+  # so this is worth another go rather than a message and a shrug.
   local held; held=$(listeners "${PORTS[i]}")
   if [ -n "$held" ]; then
-    say "   ${YELLOW}!${RESET} port ${PORTS[i]} is busy (pid ${held% }); not starting ${KEYS[i]}"
+    retry_later "$i" "port ${PORTS[i]} is busy (pid ${held% })"
     return 1
   fi
 
   STOPPING[i]=0
   RC[i]=
+  RETRY_AT[i]=0
+  SICK[i]=0
+  WASUP[i]=0
+  STARTED[i]=$(date +%s)
   set_state "$i" starting "launching"
   # Job control just long enough for the fork, so the server lands in a
   # process group of its own and a group kill later takes down its whole
@@ -534,6 +634,10 @@ start_svc() {
 
 stop_svc() {
   local i=$1 g=${PGID[i]} n=0
+  RETRY_AT[i]=0
+  TRIES[i]=0
+  SICK[i]=0
+  WASUP[i]=0
   [ -n "$g" ] || { set_state "$i" stopped ""; return 0; }
   STOPPING[i]=1
   set_state "$i" stopped "stopping"
@@ -543,10 +647,13 @@ stop_svc() {
     n=$((n + 1))
   done
   kill -0 "$g" 2>/dev/null && kill -KILL -"$g" 2>/dev/null
-  # api.watch detaches the server with `&` from inside stack --exec. The group
-  # kill should reach it, but make sure it is gone: a survivor would answer the
-  # health check and the next start would look instantly up.
-  [ "${KEYS[i]}" = api ] && pkill -x arkham-api 2>/dev/null
+  # The watch targets detach the server with `&` from inside stack --exec, now
+  # under backend/scripts/api-server.sh. The group kill should reach both, but
+  # make sure: a surviving supervisor would start the server straight back up,
+  # and a surviving server would answer the health check and make the next
+  # start look instantly up.
+  [ "${KEYS[i]}" = api ] &&
+    "$ROOT/backend/scripts/api-server.sh" stop >/dev/null 2>&1
   PGID[i]=
   set_state "$i" stopped ""
   say "   ${YELLOW}-${RESET} ${KEYS[i]} stopped"
@@ -581,12 +688,12 @@ handle_msg() {
       RC[i]=$rest
       if [ "${STOPPING[i]}" = 1 ]; then
         set_state "$i" stopped ""
-      elif [ "$rest" = 0 ]; then
-        set_state "$i" stopped "exited cleanly"
-        say "   ${YELLOW}!${RESET} ${KEYS[i]} exited; press ${TOGGLE[i]} to start it again"
       else
-        set_state "$i" exited "exit $rest"
-        say "   ${RED}x${RESET} ${KEYS[i]} exited ($rest); its log is ${LOG_DIR#$ROOT/}/${KEYS[i]}.log"
+        # Nobody asked for this, so put it back. A clean exit counts: the watch
+        # loop ends with status 0 when its poller is interrupted, and an ended
+        # watch loop is still no api.
+        [ $(($(date +%s) - STARTED[i])) -ge "$HEALTHY_SECS" ] && TRIES[i]=0
+        retry_later "$i" "exited ($rest)"
       fi
       ;;
   esac
@@ -608,12 +715,66 @@ poll_health() {
         error) ;;   # answering, but the last build failed: say so, not "up"
         *) set_state "$i" up "${NOTE[i]:-answering}" ;;
       esac
+      WASUP[i]=1
+      SICK[i]=0
     else
       case ${PHASE[i]} in
-        up) set_state "$i" starting "restarting" ;;
+        up) set_state "$i" starting "not answering" ;;
       esac
+      SICK[i]=$((SICK[i] + 1))
+      heal "$i"
     fi
   done
+}
+
+# A service whose command is still running but which has stopped answering is
+# the failure this file was built around and did not handle: the api server
+# died or wedged, and the watch loop it hangs off cannot tell, because it is
+# blocked waiting for a source file to change. The status went amber and
+# stayed there -- "up, and then just down" -- until somebody edited a file or
+# restarted the stack by hand.
+#
+# So after SICK_POLLS failures in a row, about twenty seconds and longer than a
+# rebuild's own restart, put it back. For the api that means killing the server
+# and leaving it to backend/scripts/api-server.sh, which is waiting on exactly
+# that and has it answering again in a second with no build. vite has no
+# supervisor, so there the service itself goes round again.
+#
+# Only for a service that has answered at least once since it started: during a
+# cold build there is nothing to heal, and the long quiet while stack resolves
+# dependencies would otherwise look the same as a wedge.
+#
+# A failing build or a failing suite is no reason not to: the server running in
+# either case is the last one that did build, it is the one being played
+# against, and it should come back if it dies. Only an actual rebuild is left
+# alone, since that puts the server down itself for a moment.
+heal() {
+  local i=$1
+  [ "${WASUP[i]}" = 1 ] || return 0
+  [ "${SICK[i]}" -ge "$SICK_POLLS" ] || return 0
+  [ "${PHASE[i]}" = building ] && return 0
+  SICK[i]=0
+  if [ "${KEYS[i]}" = api ] && api_supervised; then
+    # Cheap: killing the server is all it takes, api-server.sh does the rest.
+    say "   ${BLUE}-${RESET} api stopped answering; restarting the server"
+    set_state "$i" starting "server restarting"
+    pkill -x arkham-api 2>/dev/null
+  else
+    # Nothing is holding the server up (or this is vite, which has no
+    # supervisor), so the whole service goes round again -- for the api that
+    # means another pass through stack, which is slow but is the only thing
+    # left that can put a server back.
+    say "   ${BLUE}-${RESET} ${KEYS[i]} stopped answering; restarting it"
+    stop_svc "$i"
+    start_svc "$i"
+  fi
+}
+
+# Is backend/scripts/api-server.sh still there to restart the server for us?
+api_supervised() {
+  local pid
+  pid=$(cat "$ROOT/backend/tmp/api-server.pid" 2>/dev/null) || return 1
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
 }
 
 status_block() {
@@ -696,19 +857,27 @@ handle_key() {
 
 # ---------------------------------------------------------------------- run
 
+# Idempotent, because it is both the end of the main loop and the EXIT trap:
+# boot dying on its own -- an unset variable, a kill -TERM, a closed terminal --
+# used to leave the servers, their supervisors and the readers behind, and the
+# next run then refused to start on a port its own orphan was holding.
+CLEANED=0
 cleanup() {
+  [ "$CLEANED" = 1 ] && return 0
+  CLEANED=1
   trap '' INT TERM
   set +m
   screen_off
   step "stopping"
   stop_all
+  stop_readers
   exec 3>&-
   rm -f "$BUS"
   ok "done"
 }
 
 trap 'QUIT=1' INT TERM
-trap screen_off EXIT
+trap cleanup EXIT
 
 step "starting"
 note "the api rebuilds through 'make $API_TARGET'; a cold build compiles the whole library, so the first one takes minutes"
@@ -749,6 +918,12 @@ while [ "$QUIT" = 0 ]; do
   now=$(date +%s)
   if [ "$now" != "$LAST_TICK" ]; then
     LAST_TICK=$now
+    for ((i = 0; i < N; i++)); do
+      [ "${RETRY_AT[i]}" = 0 ] && continue
+      [ "$now" -ge "${RETRY_AT[i]}" ] || continue
+      RETRY_AT[i]=0
+      [ -z "${PGID[i]}" ] && start_svc "$i"
+    done
     [ $((now % 2)) = 0 ] && poll_health
     DIRTY=1
   fi
